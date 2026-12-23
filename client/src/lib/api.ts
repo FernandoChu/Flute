@@ -1,5 +1,28 @@
 const API_BASE = "/api";
 
+export class ApiError extends Error {
+  code?: string;
+
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Build an ApiError from a failed response. */
+export async function toApiError(res: Response): Promise<ApiError> {
+  const body = await res.json().catch(() => null);
+  return new ApiError(
+    body?.error?.message || `Request failed: ${res.status}`,
+    body?.error?.code,
+  );
+}
+
+/** True when a monthly character limit blocked the request. */
+export function isUsageLimitError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === "USAGE_LIMIT";
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -21,8 +44,7 @@ export async function apiFetch<T>(
   });
 
   if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error?.message || `Request failed: ${res.status}`);
+    throw await toApiError(res);
   }
 
   return res.json();

@@ -21,6 +21,7 @@ model User {
   collections     Collection[]
   words           Word[]
   apiKeys         ApiKey[]
+  apiUsage        ApiUsage[]
   dictionaryUrls  DictionaryUrl[]
   lessonProgress  LessonProgress[]
 
@@ -38,6 +39,21 @@ model ApiKey {
 
   @@unique([userId, provider])
   @@map("api_keys")
+}
+
+/// Characters sent to a billed provider, per user and calendar month (UTC).
+model ApiUsage {
+  id         String @id @default(uuid())
+  userId     String @map("user_id")
+  provider   String
+  period     String
+  characters Int    @default(0)
+
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider, period])
+  @@index([provider, period])
+  @@map("api_usage")
 }
 
 model Language {

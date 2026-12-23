@@ -23,6 +23,10 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/flute?schema=public
       PORT: "3001"
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (e.g. openssl rand -hex 32)}
+      MONTHLY_TRANSLATION_CHARS_PER_USER: ${MONTHLY_TRANSLATION_CHARS_PER_USER:-}
+      MONTHLY_TRANSLATION_CHARS_TOTAL: ${MONTHLY_TRANSLATION_CHARS_TOTAL:-}
+      MONTHLY_TTS_CHARS_PER_USER: ${MONTHLY_TTS_CHARS_PER_USER:-}
+      MONTHLY_TTS_CHARS_TOTAL: ${MONTHLY_TTS_CHARS_TOTAL:-}
     depends_on:
       db:
         condition: service_healthy

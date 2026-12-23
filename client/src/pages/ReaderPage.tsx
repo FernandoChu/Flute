@@ -2,7 +2,8 @@ import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
 import { normalizeWord, tokenize, extractSentence, WordStatus } from "shared";
-import { apiFetch } from "../lib/api";
+import { apiFetch, isUsageLimitError, toApiError } from "../lib/api";
+import { useToast } from "../components/Toast";
 import { useWordStatuses } from "../hooks/useWordStatuses";
 import { useTextSelection } from "../hooks/useTextSelection";
 import { useReaderNavigation } from "../hooks/useReaderNavigation";
@@ -314,6 +315,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   );
   const { settings: readerSettings } = useReaderSettings();
   const generateTts = useGenerateTts(lessonId);
+  const { toast } = useToast();
 
   const { data: lesson, isLoading } = useQuery({
     queryKey: ["lesson", lessonId],
@@ -453,7 +455,11 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
             },
             body: JSON.stringify({ text, lang }),
           });
-          if (!res.ok) return;
+          if (!res.ok) {
+            const err = await toApiError(res);
+            if (isUsageLimitError(err)) toast(err.message, "error");
+            return;
+          }
           const blob = await res.blob();
           blobUrl = URL.createObjectURL(blob);
           ttsAudioCache.current.set(cacheKey, blobUrl);
@@ -466,7 +472,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
       ttsAudioRef.current = audio;
       audio.play();
     },
-    [lesson],
+    [lesson, toast],
   );
 
   const handlePlayTts = useCallback(
@@ -584,8 +590,9 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           });
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
+          if (isUsageLimitError(err)) toast(err.message, "error");
           setPersistedTranslations((prev) => {
             const next = new Map(prev);
             next.delete(idx);
@@ -597,7 +604,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [popup, getWord, updateWord, lesson, page.text]);
+  }, [popup, getWord, updateWord, lesson, page.text, toast]);
 
   useEffect(() => {
     const container = textContainerRef.current;
@@ -651,7 +658,8 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           new Map(prev).set(anchorWordIdx, res.data.translation),
         );
       })
-      .catch(() => {
+      .catch((err) => {
+        if (isUsageLimitError(err)) toast(err.message, "error");
         setPersistedTranslations((prev) => {
           const next = new Map(prev);
           next.delete(anchorWordIdx);
@@ -663,7 +671,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           return next;
         });
       });
-  }, [phrasePopup, lesson, closePhrasePopup]);
+  }, [phrasePopup, lesson, closePhrasePopup, toast]);
 
   const handleWordClick = useCallback(
     (term: string, element: HTMLElement) => {

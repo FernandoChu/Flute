@@ -41,6 +41,7 @@ Express 4 + Prisma ORM + PostgreSQL. Routes in `src/routes/`, services in `src/s
 
 - **Auth**: Header-based (`x-username`), `requireAuth` middleware upserts user
 - **Translation**: Provider pattern (`src/services/translation/`) — factory returns Google or DeepL provider based on user's stored API key. Keys encrypted with AES-256-GCM via `encryption.ts`
+- **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting
 - **File parsing**: `file-parser.ts` handles .txt, .epub (chapters→lessons), .srt
 - **Authorization**: `assertOwnership(userId, resource, resourceId)` checks collection/lesson ownership
@@ -71,3 +72,4 @@ Requires `.env` in `server/` with:
 - `DATABASE_URL` — PostgreSQL connection string
 - `ENCRYPTION_KEY` — for API key encryption
 - `PORT` — server port (default 3001)
+- `MONTHLY_{TRANSLATION,TTS}_CHARS_{PER_USER,TOTAL}` — optional monthly character limits (see `.env.example`)

@@ -3,9 +3,11 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { requireAuth } from "../middleware/auth.js";
+import { ttsRateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
 import { decrypt } from "../services/encryption.js";
 import { getTtsProvider } from "../services/tts/factory.js";
+import { withUsageLimit } from "../services/usage/usage.service.js";
 import { GoogleTtsProvider, GOOGLE_TTS_MODELS } from "../services/tts/google-tts.provider.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 
@@ -121,6 +123,7 @@ router.put(
 // POST /api/tts/generate/:lessonId — generate TTS audio for a lesson
 router.post(
   "/generate/:lessonId",
+  ttsRateLimit,
   async (req: Request<{ lessonId: string }>, res: Response, next: NextFunction) => {
     try {
       await assertOwnership(req.user.id, "lesson", req.params.lessonId);
@@ -158,9 +161,15 @@ router.post(
       });
 
       const provider = getTtsProvider("google-tts", apiKey);
-      const result = await provider.synthesize(lesson.textContent, languageCode, {
-        voice: user?.ttsVoice ?? undefined,
-      });
+      const result = await withUsageLimit(
+        req.user.id,
+        provider.name,
+        lesson.textContent,
+        () =>
+          provider.synthesize(lesson.textContent, languageCode, {
+            voice: user?.ttsVoice ?? undefined,
+          }),
+      );
 
       // Write audio to disk
       const dir = path.join(UPLOADS_BASE, req.user.id, lesson.id);
@@ -185,6 +194,7 @@ router.post(
 // POST /api/tts/speak — synthesize a short phrase and return audio (with disk cache)
 router.post(
   "/speak",
+  ttsRateLimit,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { text, lang } = req.body as { text?: string; lang?: string };
@@ -220,7 +230,12 @@ router.post(
       }
 
       const provider = getTtsProvider("google-tts", apiKey);
-      const result = await provider.synthesize(text, lang, { voice });
+      const result = await withUsageLimit(
+        req.user.id,
+        provider.name,
+        text,
+        () => provider.synthesize(text, lang, { voice }),
+      );
 
       // Write to cache
       fs.mkdirSync(cacheDir, { recursive: true });

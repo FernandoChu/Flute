@@ -8,17 +8,37 @@ interface BucketEntry {
   resetAt: number;
 }
 
-const buckets = new Map<string, BucketEntry>();
+type Buckets = Map<string, BucketEntry>;
+
+const translationBuckets: Buckets = new Map();
+const ttsBuckets: Buckets = new Map();
 
 // Clean up stale entries every 5 minutes
 setInterval(() => {
   const now = Date.now();
-  for (const [key, entry] of buckets) {
-    if (now > entry.resetAt) buckets.delete(key);
+  for (const buckets of [translationBuckets, ttsBuckets]) {
+    for (const [key, entry] of buckets) {
+      if (now > entry.resetAt) buckets.delete(key);
+    }
   }
 }, 5 * 60_000);
 
+/** Limits translation requests. */
 export function rateLimit(req: Request, res: Response, next: NextFunction) {
+  limitRequests(translationBuckets, req, res, next);
+}
+
+/** Limits text-to-speech requests, counted apart from translations. */
+export function ttsRateLimit(req: Request, res: Response, next: NextFunction) {
+  limitRequests(ttsBuckets, req, res, next);
+}
+
+function limitRequests(
+  buckets: Buckets,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   const userId = req.user?.id ?? "anonymous";
   const now = Date.now();
 

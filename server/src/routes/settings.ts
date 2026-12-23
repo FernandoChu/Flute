@@ -4,6 +4,7 @@ import { prisma } from "../index.js";
 import { encrypt, decrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
 import { getTtsProvider } from "../services/tts/factory.js";
+import { getUsageSummary } from "../services/usage/usage.service.js";
 import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 
 const router = Router();
@@ -132,6 +133,18 @@ router.post(
           error: err.response?.data?.error?.message || err.message || "Key validation failed",
         },
       });
+    }
+  },
+);
+
+// GET /api/settings/usage — characters sent to each provider this month
+router.get(
+  "/usage",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      res.json({ data: await getUsageSummary(req.user.id) });
+    } catch (err) {
+      next(err);
     }
   },
 );

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { WordStatus } from "shared";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, isUsageLimitError } from "../../lib/api";
+import { useToast } from "../Toast";
 import HighlightedSentence from "../common/HighlightedSentence";
 
 interface ReviewItem {
@@ -77,6 +78,7 @@ export default function FlashcardReview({
   onRate,
   onUpdate,
 }: FlashcardReviewProps) {
+  const { toast } = useToast();
   const [flipped, setFlipped] = useState(false);
   const [sentenceRevealed, setSentenceRevealed] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -139,13 +141,15 @@ export default function FlashcardReview({
         if (sentenceFetchRef.current !== item.word.id) return;
         if (res.data.translation) setSentenceTranslation(res.data.translation);
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (isUsageLimitError(err)) toast(err.message, "error");
+      })
       .finally(() => {
         if (sentenceFetchRef.current === item.word.id) {
           setSentenceTranslating(false);
         }
       });
-  }, [flipped, item.word.id, item.word.contextSentence, item.word.contextSentenceTranslation]);
+  }, [flipped, item.word.id, item.word.contextSentence, item.word.contextSentenceTranslation, toast]);
 
   const handleSave = async () => {
     setSaving(true);

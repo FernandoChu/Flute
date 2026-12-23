@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import type { Grade } from "ts-fsrs";
 import { requireAuth } from "../middleware/auth.js";
+import { rateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
 import {
   Rating,
@@ -12,6 +13,7 @@ import {
 } from "../services/srs.service.js";
 import { decrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
+import { withUsageLimit } from "../services/usage/usage.service.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -180,6 +182,7 @@ router.get(
 // POST /api/reviews/:wordId/translate-context — translate word.contextSentence into user's native language, persist, and return it
 router.post(
   "/:wordId/translate-context",
+  rateLimit,
   async (req: Request<{ wordId: string }>, res: Response, next: NextFunction) => {
     try {
       const { wordId } = req.params;
@@ -232,10 +235,17 @@ router.post(
       }
 
       const provider = getProvider(key.provider, decrypt(key.apiKeyEncrypted));
-      const result = await provider.translateSentence(
-        word.contextSentence,
-        word.language.code,
-        nativeLang.code,
+      const sentence = word.contextSentence;
+      const result = await withUsageLimit(
+        req.user.id,
+        provider.name,
+        sentence,
+        () =>
+          provider.translateSentence(
+            sentence,
+            word.language.code,
+            nativeLang.code,
+          ),
       );
 
       const updated = await prisma.word.update({

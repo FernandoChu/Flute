@@ -4,6 +4,7 @@ import { rateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
 import { decrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
+import { withUsageLimit } from "../services/usage/usage.service.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -68,7 +69,12 @@ router.post(
         return;
       }
 
-      const result = await translationProvider.translateWord(term, sourceLang, targetLang);
+      const result = await withUsageLimit(
+        req.user.id,
+        translationProvider.name,
+        term,
+        () => translationProvider.translateWord(term, sourceLang, targetLang),
+      );
 
       // Cache the result
       await prisma.translationCache.upsert({
@@ -127,10 +133,12 @@ router.post(
         return;
       }
 
-      const result = await translationProvider.translateSentence(
+      const result = await withUsageLimit(
+        req.user.id,
+        translationProvider.name,
         sentence,
-        sourceLang,
-        targetLang,
+        () =>
+          translationProvider.translateSentence(sentence, sourceLang, targetLang),
       );
 
       res.json({ data: { translation: result.translation } });

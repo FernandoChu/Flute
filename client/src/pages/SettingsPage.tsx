@@ -13,6 +13,14 @@ interface ApiKeyInfo {
   createdAt: string;
 }
 
+interface ProviderUsage {
+  provider: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  resetsAt: string;
+}
+
 interface Language {
   id: number;
   code: string;
@@ -104,6 +112,35 @@ function Row({
         )}
       </div>
       <div style={{ minWidth: 0 }}>{children}</div>
+    </div>
+  );
+}
+
+function UsageLine({ provider }: { provider: string }) {
+  const { data } = useQuery({
+    queryKey: ["api-usage"],
+    queryFn: () => apiFetch<{ data: ProviderUsage[] }>("/settings/usage"),
+  });
+  const usage = data?.data.find((u) => u.provider === provider);
+  if (!usage) return null;
+
+  const resetsOn = new Date(usage.resetsAt).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  return (
+    <div
+      className="mono"
+      style={{
+        marginTop: 4,
+        fontSize: 11,
+        color: usage.remaining === 0 ? "var(--accent)" : "var(--ink-faint)",
+      }}
+    >
+      {usage.used.toLocaleString()} of {usage.limit.toLocaleString()}{" "}
+      characters used this month
+      {usage.remaining === 0 && ` · limit reached until ${resetsOn}`}
     </div>
   );
 }
@@ -299,6 +336,7 @@ function TranslationProviderSection({
                 >
                   Configured
                 </span>
+                <UsageLine provider={k.provider} />
               </div>
               <button
                 onClick={() => deleteMutation.mutate(k.provider)}
@@ -554,6 +592,7 @@ function TtsSection({
                 >
                   Configured
                 </span>
+                <UsageLine provider={k.provider} />
               </div>
               <button
                 onClick={() => deleteMutation.mutate(k.provider)}

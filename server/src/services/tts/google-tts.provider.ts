@@ -1,4 +1,5 @@
 import axios from "axios";
+import { countCharacters } from "../usage/usage-limits.js";
 import type { TtsProvider, TtsResult, TtsOptions } from "./tts.provider.js";
 
 const MAX_BYTES = 5000;
@@ -36,16 +37,24 @@ export class GoogleTtsProvider implements TtsProvider {
       voice.ssmlGender = "NEUTRAL";
     }
 
+    let billedCharacters = 0;
     for (const chunk of chunks) {
-      const res = await axios.post(
-        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${this.apiKey}`,
-        {
-          input: { text: chunk },
-          voice,
-          audioConfig: { audioEncoding: "MP3" },
-        },
-      );
-      buffers.push(Buffer.from(res.data.audioContent, "base64"));
+      try {
+        const res = await axios.post(
+          `https://texttospeech.googleapis.com/v1/text:synthesize?key=${this.apiKey}`,
+          {
+            input: { text: chunk },
+            voice,
+            audioConfig: { audioEncoding: "MP3" },
+          },
+        );
+        buffers.push(Buffer.from(res.data.audioContent, "base64"));
+      } catch (err: any) {
+        // Lets the usage limit keep counting the chunks that succeeded.
+        err.billedCharacters = billedCharacters;
+        throw err;
+      }
+      billedCharacters += countCharacters(chunk);
     }
 
     return { audioContent: Buffer.concat(buffers) };
