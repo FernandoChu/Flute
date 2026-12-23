@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { apiFetch } from "../../lib/api";
+import HighlightedSentence from "../common/HighlightedSentence";
 
 interface ReviewItem {
   wordId: string;
@@ -20,42 +21,6 @@ interface MultipleChoiceReviewProps {
 interface Distractor {
   id: string;
   translation: string | null;
-}
-
-function HighlightedSentence({
-  sentence,
-  term,
-}: {
-  sentence: string;
-  term: string;
-}) {
-  const parts = useMemo(() => {
-    const regex = new RegExp(
-      `(${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
-      "gi",
-    );
-    return sentence.split(regex);
-  }, [sentence, term]);
-
-  return (
-    <span>
-      {parts.map((part, i) =>
-        part.toLowerCase() === term.toLowerCase() ? (
-          <span
-            key={i}
-            style={{
-              borderBottom: "2px solid var(--accent)",
-              color: "var(--ink)",
-            }}
-          >
-            {part}
-          </span>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
-    </span>
-  );
 }
 
 export default function MultipleChoiceReview({

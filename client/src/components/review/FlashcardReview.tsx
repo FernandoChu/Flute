@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { WordStatus } from "shared";
 import { apiFetch } from "../../lib/api";
+import HighlightedSentence from "../common/HighlightedSentence";
 
 interface ReviewItem {
   wordId: string;
@@ -71,45 +72,13 @@ const RATINGS = [
   },
 ] as const;
 
-function HighlightedSentence({
-  sentence,
-  term,
-}: {
-  sentence: string;
-  term: string;
-}) {
-  const parts = useMemo(() => {
-    const regex = new RegExp(
-      `(${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
-      "gi",
-    );
-    return sentence.split(regex);
-  }, [sentence, term]);
-
-  return (
-    <span>
-      {parts.map((part, i) =>
-        part.toLowerCase() === term.toLowerCase() ? (
-          <span
-            key={i}
-            className="border-b-2 border-accent text-ink"
-          >
-            {part}
-          </span>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
-    </span>
-  );
-}
-
 export default function FlashcardReview({
   item,
   onRate,
   onUpdate,
 }: FlashcardReviewProps) {
   const [flipped, setFlipped] = useState(false);
+  const [sentenceRevealed, setSentenceRevealed] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -130,6 +99,7 @@ export default function FlashcardReview({
 
   useEffect(() => {
     setFlipped(false);
+    setSentenceRevealed(false);
     setPreview(null);
     setEditing(false);
     setTranslation(item.word.translation ?? "");
@@ -208,6 +178,10 @@ export default function FlashcardReview({
       if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
+      }
+      if (e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        setSentenceRevealed((v) => !v);
       }
       if (flipped && ["1", "2", "3", "4"].includes(e.key)) {
         onRate(Number(e.key));
@@ -355,17 +329,29 @@ export default function FlashcardReview({
           </div>
         ) : (
           <div className="m-auto w-full text-center">
-            {hasSentence ? (
-              <p className="mx-auto mb-6 mt-0 max-w-[600px] font-body text-[22px] leading-[1.5] text-ink">
+            <div className="display mb-6 text-[64px] font-medium leading-none tracking-[-0.025em] text-ink">
+              {item.word.term}
+            </div>
+
+            {hasSentence && (
+              <p
+                onClick={(e) => {
+                  if (!flipped && !sentenceRevealed) {
+                    e.stopPropagation();
+                    setSentenceRevealed(true);
+                  }
+                }}
+                className={`mx-auto mb-6 max-w-[600px] font-body text-[22px] leading-[1.5] text-ink transition-[filter] duration-150 ${
+                  flipped || sentenceRevealed
+                    ? ""
+                    : "cursor-pointer select-none blur-[6px]"
+                }`}
+              >
                 <HighlightedSentence
                   sentence={item.word.contextSentence!}
                   term={item.word.term}
                 />
               </p>
-            ) : (
-              <div className="display mb-6 text-[64px] font-medium leading-none tracking-[-0.025em] text-ink">
-                {item.word.term}
-              </div>
             )}
 
             {flipped ? (
@@ -389,6 +375,12 @@ export default function FlashcardReview({
             ) : (
               <div className="mono mt-12 text-[11px] uppercase tracking-[0.1em] text-ink-faint">
                 Click or press <span className="kbd">␣</span> to reveal
+                {hasSentence && (
+                  <>
+                    {" · "}
+                    <span className="kbd">t</span> for sentence
+                  </>
+                )}
               </div>
             )}
           </div>
