@@ -13,6 +13,7 @@ export default function KeybindingsSettings() {
   const [capturing, setCapturing] = useState<string | null>(null);
 
   const handleKeyCapture = (action: string, e: React.KeyboardEvent) => {
+    if (e.key === "Tab") return; // keep keyboard navigation working
     e.preventDefault();
     if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
     const parts: string[] = [];
@@ -21,7 +22,7 @@ export default function KeybindingsSettings() {
     if (e.shiftKey) parts.push("Shift");
     if (e.metaKey) parts.push("Meta");
     parts.push(e.key);
-    updateBinding(action, { key: parts.join("+") });
+    updateBinding(action, { key: parts.join("+"), enabled: true });
     setCapturing(null);
   };
 

@@ -73,7 +73,7 @@ router.get("/stats", async (req: Request, res: Response, next: NextFunction) => 
         prisma.word.count({ where: { ...where, status: 6 } }),
         prisma.wordReview.count({
           where: {
-            word: { ...where },
+            word: { ...where, status: { not: 6 } },
             due: { lte: new Date() },
           },
         }),

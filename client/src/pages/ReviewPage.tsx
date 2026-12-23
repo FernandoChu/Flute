@@ -1,7 +1,8 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { apiFetch } from "../lib/api";
+import { useToast } from "../components/Toast";
 import FlashcardReview from "../components/review/FlashcardReview";
 import MultipleChoiceReview from "../components/review/MultipleChoiceReview";
 import ReviewProgress from "../components/review/ReviewProgress";
@@ -62,7 +63,8 @@ const selectStyle: React.CSSProperties = {
 
 export default function ReviewPage() {
   const queryClient = useQueryClient();
-  const initialFilters = loadFilters();
+  const { toast } = useToast();
+  const [initialFilters] = useState(loadFilters);
   const [languageId, setLanguageId] = useState(initialFilters.languageId);
   const [wordStatus, setWordStatus] = useState(initialFilters.wordStatus);
 
@@ -73,7 +75,9 @@ export default function ReviewPage() {
     );
   }, [languageId, wordStatus]);
   const [mode, setMode] = useState<ReviewMode>("flashcard");
-  const [started, setStarted] = useState(false);
+  // Start time of the current session, or null on the setup screen
+  const [session, setSession] = useState<number | null>(null);
+  const started = session !== null;
   const [currentIdx, setCurrentIdx] = useState(0);
   const [finished, setFinished] = useState(false);
   const [stats, setStats] = useState({ again: 0, hard: 0, good: 0, easy: 0 });
@@ -95,13 +99,21 @@ export default function ReviewPage() {
       ),
   });
 
-  const { data: reviewData, refetch } = useQuery({
-    queryKey: ["review-items", languageId, wordStatus],
+  // Each session keeps the list it started with. Refetching midway would drop
+  // the rated cards and shift the position.
+  const {
+    data: reviewData,
+    isSuccess,
+    isError,
+  } = useQuery({
+    queryKey: ["review-items", session],
     queryFn: () =>
       apiFetch<{ data: ReviewItem[] }>(
         `/reviews/due?limit=20${filterParams}`,
       ),
     enabled: started,
+    staleTime: Infinity,
+    gcTime: 0,
   });
 
   const items = reviewData?.data ?? [];
@@ -128,7 +140,7 @@ export default function ReviewPage() {
       );
 
       queryClient.setQueryData<{ data: ReviewItem[] }>(
-        ["review-items", languageId, wordStatus],
+        ["review-items", session],
         (old) => {
           if (!old) return old;
           return {
@@ -143,17 +155,28 @@ export default function ReviewPage() {
       );
       queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
     },
-    [currentItem, languageId, wordStatus, queryClient],
+    [currentItem, session, queryClient],
   );
 
+  // Returns whether the rating was saved
+  const isRatingRef = useRef(false);
   const handleRate = useCallback(
-    async (rating: number) => {
-      if (!currentItem) return;
+    async (rating: number): Promise<boolean> => {
+      // A second key press would rate this card twice and skip the next one
+      if (!currentItem || isRatingRef.current) return false;
 
-      await apiFetch(`/reviews/${currentItem.word.id}`, {
-        method: "POST",
-        body: JSON.stringify({ rating }),
-      });
+      isRatingRef.current = true;
+      try {
+        await apiFetch(`/reviews/${currentItem.word.id}`, {
+          method: "POST",
+          body: JSON.stringify({ rating }),
+        });
+      } catch (err) {
+        toast((err as Error).message, "error");
+        return false;
+      } finally {
+        isRatingRef.current = false;
+      }
 
       setStats((prev) => {
         const key =
@@ -174,28 +197,22 @@ export default function ReviewPage() {
         queryClient.invalidateQueries({ queryKey: ["review-count"] });
         queryClient.invalidateQueries({ queryKey: ["vocabulary-stats"] });
       }
+      return true;
     },
-    [currentItem, currentIdx, items.length, queryClient],
+    [currentItem, currentIdx, items.length, queryClient, toast],
   );
 
   const handleStart = () => {
-    setStarted(true);
+    setSession(Date.now());
     setCurrentIdx(0);
     setFinished(false);
     setStats({ again: 0, hard: 0, good: 0, easy: 0 });
   };
 
-  const handleRestart = async () => {
-    setStarted(false);
+  const handleClose = () => {
+    setSession(null);
     setFinished(false);
-    setCurrentIdx(0);
-    setStats({ again: 0, hard: 0, good: 0, easy: 0 });
-    await queryClient.invalidateQueries({ queryKey: ["review-items"] });
-    await queryClient.invalidateQueries({ queryKey: ["review-count"] });
-    setTimeout(() => {
-      setStarted(true);
-      refetch();
-    }, 100);
+    queryClient.invalidateQueries({ queryKey: ["review-count"] });
   };
 
   // Setup screen
@@ -407,11 +424,8 @@ export default function ReviewPage() {
       >
         <ReviewSummary
           stats={stats}
-          onRestart={handleRestart}
-          onClose={() => {
-            setStarted(false);
-            setFinished(false);
-          }}
+          onRestart={handleStart}
+          onClose={handleClose}
         />
       </div>
     );
@@ -430,7 +444,18 @@ export default function ReviewPage() {
           textTransform: "uppercase",
         }}
       >
-        Loading reviews…
+        {isError
+          ? "Couldn't load reviews"
+          : isSuccess
+            ? "No more cards due"
+            : "Loading reviews…"}
+        {(isError || isSuccess) && (
+          <div style={{ marginTop: 20 }}>
+            <button onClick={handleClose} className="btn sans">
+              Back
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -514,10 +539,7 @@ export default function ReviewPage() {
           </div>
           <button
             className="btn sans"
-            onClick={() => {
-              setStarted(false);
-              setFinished(false);
-            }}
+            onClick={handleClose}
             style={{ color: "var(--ink-faint)", fontSize: 12 }}
           >
             End session

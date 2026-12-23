@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { WordStatus } from "shared";
 import { apiFetch } from "../../lib/api";
+import { useToast } from "../Toast";
 import HighlightedSentence from "../common/HighlightedSentence";
 import StatusBadge from "./StatusBadge";
 
@@ -68,6 +69,7 @@ export default function VocabularyTable({
   onToggleSelectAll,
   onWordUpdated,
 }: VocabularyTableProps) {
+  const { toast } = useToast();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTranslation, setEditTranslation] = useState("");
   const [editNotes, setEditNotes] = useState("");
@@ -82,27 +84,32 @@ export default function VocabularyTable({
     setEditContextTranslation(word.contextSentenceTranslation ?? "");
   };
 
-  const saveEdit = async (wordId: string) => {
-    await apiFetch(`/words/${wordId}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        translation: editTranslation.trim() || null,
-        notes: editNotes.trim() || null,
-        contextSentence: editContextSentence.trim() || null,
-        contextSentenceTranslation: editContextTranslation.trim() || null,
-      }),
-    });
-    setEditingId(null);
+  const updateWord = async (wordId: string, data: object) => {
+    try {
+      await apiFetch(`/words/${wordId}`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      });
+    } catch (err) {
+      toast((err as Error).message, "error");
+      return false;
+    }
     onWordUpdated();
+    return true;
   };
 
-  const updateStatus = async (wordId: string, status: number) => {
-    await apiFetch(`/words/${wordId}`, {
-      method: "PUT",
-      body: JSON.stringify({ status }),
+  const saveEdit = async (wordId: string) => {
+    const saved = await updateWord(wordId, {
+      translation: editTranslation.trim() || null,
+      notes: editNotes.trim() || null,
+      contextSentence: editContextSentence.trim() || null,
+      contextSentenceTranslation: editContextTranslation.trim() || null,
     });
-    onWordUpdated();
+    if (saved) setEditingId(null);
   };
+
+  const updateStatus = (wordId: string, status: number) =>
+    updateWord(wordId, { status });
 
   const allSelected =
     words.length > 0 && words.every((w) => selectedIds.has(w.id));

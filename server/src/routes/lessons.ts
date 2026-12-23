@@ -3,22 +3,25 @@ import multer from "multer";
 import { prisma } from "../index.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
-import { parseFile } from "../services/file-parser.js";
-import { tokenize, normalizeWord } from "shared";
+import { parseFile, type ParsedLesson } from "../services/file-parser.js";
+import { removeLessonAudio } from "../services/uploads.js";
+import { AppError } from "../middleware/errorHandler.js";
+import { tokenize, normalizeWord, SUPPORTED_FILE_TYPES } from "shared";
 
 const router = Router();
 router.use(requireAuth);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  defParamCharset: "utf8", // file names become lesson titles
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB, for illustrated epubs
   fileFilter: (_req, file, cb) => {
-    const allowed = [".txt", ".epub", ".srt"];
+    const allowed: readonly string[] = SUPPORTED_FILE_TYPES;
     const ext = "." + file.originalname.toLowerCase().split(".").pop();
     if (allowed.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error(`Unsupported file type: ${ext}`));
+      cb(new AppError(`Unsupported file type: ${ext}`, 400));
     }
   },
 });
@@ -62,36 +65,28 @@ router.get(
         orderBy: { position: "asc" },
       });
 
-      // Collect all unique normalized terms across all lessons
-      const allTerms = new Set<string>();
+      // Unique normalized terms of each lesson
       const lessonTerms = lessons.map((lesson) => {
         const tokens = tokenize(lesson.textContent);
         const terms = new Set<string>();
         for (const t of tokens) {
           if (t.isWord) {
-            const norm = normalizeWord(t.text);
-            terms.add(norm);
-            allTerms.add(norm);
+            terms.add(normalizeWord(t.text));
           }
         }
         return terms;
       });
 
-      // Batch-fetch all word statuses for these terms
-      const wordStatusMap = new Map<string, number>();
-      if (allTerms.size > 0) {
-        const words = await prisma.word.findMany({
-          where: {
-            userId: req.user.id,
-            languageId: collection.sourceLanguageId,
-            term: { in: [...allTerms] },
-          },
-          select: { term: true, status: true },
-        });
-        for (const w of words) {
-          wordStatusMap.set(w.term, w.status);
-        }
-      }
+      // Fetch the user's whole vocabulary: a long book has more distinct terms
+      // than fit in one query's parameters
+      const words = await prisma.word.findMany({
+        where: {
+          userId: req.user.id,
+          languageId: collection.sourceLanguageId,
+        },
+        select: { term: true, status: true },
+      });
+      const wordStatusMap = new Map(words.map((w) => [w.term, w.status]));
 
       // Build response with status counts (excluding textContent)
       const data = lessons.map((lesson, i) => {
@@ -167,7 +162,17 @@ router.post(
         return;
       }
 
-      const parsed = await parseFile(req.file.buffer, req.file.originalname);
+      let parsed: ParsedLesson[];
+      try {
+        parsed = await parseFile(req.file.buffer, req.file.originalname);
+      } catch (err) {
+        console.error("[IMPORT]", err);
+        throw new AppError("Could not read this file. It may be damaged or protected.", 400);
+      }
+      parsed = parsed.filter((p) => p.textContent.trim());
+      if (parsed.length === 0) {
+        throw new AppError("No text found in this file.", 400);
+      }
 
       const maxPos = await prisma.lesson.aggregate({
         where: { collectionId },
@@ -261,6 +266,7 @@ router.delete(
       const id = req.params.id;
       await assertOwnership(req.user.id, "lesson", id);
       await prisma.lesson.delete({ where: { id } });
+      await removeLessonAudio(req.user.id, id);
       res.json({ data: { success: true } });
     } catch (err) {
       handleServiceError(err, res, next);

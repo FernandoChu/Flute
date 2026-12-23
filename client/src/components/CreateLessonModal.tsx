@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../lib/api";
+import { apiFetch, apiUpload } from "../lib/api";
 
 type Mode = "paste" | "upload";
 
@@ -29,84 +29,56 @@ export default function CreateLessonModal({
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [error, setError] = useState("");
 
-  async function uploadAudio(lessonId: string) {
-    if (!audioFile) return;
-    const formData = new FormData();
-    formData.append("audio", audioFile);
-    const username = localStorage.getItem("username");
-    const res = await fetch(`/api/lessons/${lessonId}/audio`, {
-      method: "POST",
-      headers: username ? { "x-username": username } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
-      throw new Error(
-        body?.error?.message || `Audio upload failed: ${res.status}`,
-      );
-    }
-  }
+  // Set once the lesson exists, so that trying again after a failed audio
+  // upload doesn't create it a second time.
+  const createdLessonIdRef = useRef<string | null>(null);
 
-  const createPaste = useMutation({
+  const create = useMutation({
     mutationFn: async () => {
-      const res = await apiFetch<{ data: { id: string } }>(
-        `/collections/${collectionId}/lessons`,
-        {
-          method: "POST",
-          body: JSON.stringify({ title, textContent }),
-        },
-      );
-      await uploadAudio(res.data.id);
-      return res;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lessons", collectionId] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-      onClose();
-    },
-    onError: (err: Error) => setError(err.message),
-  });
+      if (!createdLessonIdRef.current) {
+        const path = `/collections/${collectionId}/lessons`;
+        if (mode === "paste") {
+          const res = await apiFetch<{ data: { id: string } }>(path, {
+            method: "POST",
+            body: JSON.stringify({ title, textContent }),
+          });
+          createdLessonIdRef.current = res.data.id;
+        } else {
+          if (!file) throw new Error("No file selected");
+          const res = await apiUpload<{ data: { id: string }[] }>(
+            `${path}/upload`,
+            "file",
+            file,
+          );
+          createdLessonIdRef.current = res.data[0].id;
+        }
+        queryClient.invalidateQueries({ queryKey: ["lessons", collectionId] });
+        queryClient.invalidateQueries({ queryKey: ["collections"] });
+      }
 
-  const uploadFile = useMutation({
-    mutationFn: async () => {
-      if (!file) throw new Error("No file selected");
-      const formData = new FormData();
-      formData.append("file", file);
-      const username = localStorage.getItem("username");
-      const res = await fetch(
-        `/api/collections/${collectionId}/lessons/upload`,
-        {
-          method: "POST",
-          headers: username ? { "x-username": username } : {},
-          body: formData,
-        },
-      );
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.error?.message || `Upload failed: ${res.status}`);
+      if (audioFile) {
+        const id = createdLessonIdRef.current;
+        try {
+          await apiUpload(`/lessons/${id}/audio`, "audio", audioFile);
+        } catch (err) {
+          throw new Error(
+            `The lesson was added, but its audio wasn't: ${(err as Error).message}`,
+          );
+        }
+        queryClient.invalidateQueries({ queryKey: ["lessons", collectionId] });
       }
-      const data = await res.json();
-      if (audioFile && data.data?.[0]?.id) {
-        await uploadAudio(data.data[0].id);
-      }
-      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lessons", collectionId] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-      onClose();
-    },
+    onSuccess: onClose,
     onError: (err: Error) => setError(err.message),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (mode === "paste") createPaste.mutate();
-    else uploadFile.mutate();
+    create.mutate();
   };
 
-  const isPending = createPaste.isPending || uploadFile.isPending;
+  const isPending = create.isPending;
 
   return (
     <div
@@ -119,10 +91,11 @@ export default function CreateLessonModal({
         justifyContent: "center",
         zIndex: 100,
       }}
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",

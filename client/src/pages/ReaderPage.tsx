@@ -1,10 +1,15 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { normalizeWord, tokenize, extractSentence, WordStatus } from "shared";
-import { apiFetch, isUsageLimitError, toApiError } from "../lib/api";
+import {
+  tokenize,
+  extractSentence,
+  mapWordsToSentences,
+  WordStatus,
+} from "shared";
+import { apiFetch, apiRequest } from "../lib/api";
 import { useToast } from "../components/Toast";
-import { useWordStatuses } from "../hooks/useWordStatuses";
+import { useWordStatuses, type WordChanges } from "../hooks/useWordStatuses";
 import { useTextSelection } from "../hooks/useTextSelection";
 import { useReaderNavigation } from "../hooks/useReaderNavigation";
 import TokenizedText from "../components/reader/TokenizedText";
@@ -281,6 +286,9 @@ function useGenerateTts(lessonId: string) {
   });
 }
 
+/** Shown above a word or phrase while its translation loads */
+const PENDING = "\u2026";
+
 export default function ReaderPage({ lessonId }: { lessonId: string }) {
   const [popup, setPopup] = useState<{
     term: string;
@@ -316,29 +324,38 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   const { settings: readerSettings } = useReaderSettings();
   const generateTts = useGenerateTts(lessonId);
   const { toast } = useToast();
+  const showError = useCallback(
+    (err: unknown) =>
+      toast(err instanceof Error ? err.message : "Something went wrong", "error"),
+    [toast],
+  );
 
   const { data: lesson, isLoading } = useQuery({
     queryKey: ["lesson", lessonId],
     queryFn: () => apiFetch<{ data: LessonDetail }>(`/lessons/${lessonId}`),
   });
 
+  const progressKey = ["lesson-progress", lessonId];
   const { data: progressData } = useQuery({
-    queryKey: ["lesson-progress", lessonId],
+    queryKey: progressKey,
     queryFn: () =>
       apiFetch<{ data: { currentPage: number } | null }>(
         `/lessons/${lessonId}/progress`,
       ),
   });
-  // undefined while the query is still loading; once resolved, treat a missing
+  // undefined while the lesson or its progress is still loading (without the
+  // text there is only one page to restore to); once resolved, treat a missing
   // row as page 0 so the "touch on open" effect below still fires for fresh
   // lessons and the library banner picks them up.
   // When the user opened this lesson via the in-reader dropdown (`?fresh=1`),
   // force page 0 regardless of any stored progress.
-  const initialPage = startFreshRef.current
-    ? 0
-    : progressData
-      ? (progressData.data?.currentPage ?? 0)
-      : undefined;
+  const initialPage = !lesson
+    ? undefined
+    : startFreshRef.current
+      ? 0
+      : progressData
+        ? (progressData.data?.currentPage ?? 0)
+        : undefined;
 
   const queryClient = useQueryClient();
   const saveProgress = useMutation({
@@ -347,6 +364,12 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
         method: "PUT",
         body: JSON.stringify({ currentPage }),
       }),
+    // Send one at a time, so the last page turned to is the one that's kept
+    scope: { id: `lesson-progress-${lessonId}` },
+    onMutate: (currentPage) => {
+      // Reopening the lesson restores the page from this cache
+      queryClient.setQueryData(progressKey, { data: { currentPage } });
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["progress-recent"] });
     },
@@ -364,23 +387,22 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     setPerPage,
   } = useReaderPagination(fullText, initialPage);
 
-  // Persist page changes (user navigation, not the initial restore from query).
-  // We skip the very first render and any time currentPage equals the loaded
-  // initialPage to avoid an immediate redundant write.
+  // Persist page changes. Nothing is saved until the stored page has been
+  // restored, so that opening a lesson can't reset its progress. The first save
+  // also marks this lesson as the most recent.
   const lastSavedRef = useRef<number | null>(null);
   useEffect(() => {
     if (initialPage === undefined) return; // wait for progress to load
     if (lastSavedRef.current === currentPage) return;
-    if (lastSavedRef.current === null && currentPage === initialPage) {
-      lastSavedRef.current = currentPage;
-      // Touch openedAt so this lesson becomes "most recent" even without nav.
-      saveProgress.mutate(currentPage);
+    if (
+      lastSavedRef.current === null &&
+      currentPage !== Math.min(initialPage, totalPages - 1)
+    )
       return;
-    }
     lastSavedRef.current = currentPage;
     saveProgress.mutate(currentPage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentPage, initialPage]);
+  }, [currentPage, initialPage, totalPages]);
 
   const languageId = lesson?.data.collection.sourceLanguageId ?? null;
 
@@ -396,7 +418,38 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
       dictionaryData?.data.filter((d) => d.languageId === languageId) ?? [],
     [dictionaryData, languageId],
   );
-  const { getWord, updateWord, version: wordVersion } = useWordStatuses(languageId);
+  const {
+    getWord,
+    updateWord,
+    markKnown,
+    version: wordVersion,
+    loaded: wordsLoaded,
+  } = useWordStatuses(languageId);
+
+  // Save changes to a word, along with the sentence it was first seen in
+  const saveWord = useCallback(
+    async (term: string, data: WordChanges) => {
+      const needsSentence = wordsLoaded && !getWord(term)?.contextSentence;
+      try {
+        await updateWord(term, {
+          ...data,
+          contextSentence: needsSentence
+            ? (extractSentence(page.text, term) ?? undefined)
+            : undefined,
+        });
+      } catch (err) {
+        showError(err);
+      }
+    },
+    [getWord, updateWord, wordsLoaded, page.text, showError],
+  );
+
+  const handleSetStatus = useCallback(
+    (term: string, status: number) => {
+      saveWord(term, { status });
+    },
+    [saveWord],
+  );
 
   const handleSetPopup = useCallback(
     (p: { term: string; element: HTMLElement } | null) => {
@@ -415,7 +468,14 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   );
 
   const handleExpandPopup = useCallback(() => {
-    if (popup) setWordPopupTarget(popup);
+    if (!popup) return;
+    // Showing the translation re-created the word's element
+    const idx = popup.element.dataset.tokenIdx;
+    const element =
+      textContainerRef.current?.querySelector<HTMLElement>(
+        `[data-word-token][data-token-idx="${idx}"]`,
+      ) ?? popup.element;
+    setWordPopupTarget({ term: popup.term, element });
   }, [popup]);
 
   const handleToggleTranslations = useCallback(() => {
@@ -425,54 +485,82 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   const handleClearTranslations = useCallback(() => {
     setPersistedTranslations(new Map());
     setPhraseGroups(new Map());
+    // So that clicking the same word translates it again
+    setPopup(null);
+  }, []);
+
+  // Translations are stored by position, which these change
+  useEffect(() => {
+    handleClearTranslations();
+    setWordPopupTarget(null);
+  }, [fullText, perPage, handleClearTranslations]);
+
+  const handleRemoveTranslation = useCallback((idx: number) => {
+    setPersistedTranslations((prev) => {
+      const next = new Map(prev);
+      next.delete(idx);
+      return next;
+    });
+    setPhraseGroups((prev) => {
+      if (!prev.has(idx)) return prev;
+      const next = new Map(prev);
+      next.delete(idx);
+      return next;
+    });
+    setPopup((prev) =>
+      Number(prev?.element.dataset.tokenIdx) === idx ? null : prev,
+    );
   }, []);
 
   const ttsAudioCache = useRef(new Map<string, string>());
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastPhraseRef = useRef<string | null>(null);
+  const ttsRequestRef = useRef(0);
 
+  // Stop playback and free the audio when leaving the reader
+  useEffect(() => {
+    const cache = ttsAudioCache.current;
+    return () => {
+      ttsRequestRef.current++;
+      ttsAudioRef.current?.pause();
+      for (const url of cache.values()) URL.revokeObjectURL(url);
+      cache.clear();
+    };
+  }, []);
+
+  const sourceLangCode = lesson?.data.collection.sourceLanguage?.code;
   const playTtsText = useCallback(
     async (text: string | null | undefined) => {
-      const lang = lesson?.data.collection.sourceLanguage?.code;
-      if (!text || !lang) return;
+      if (!text || !sourceLangCode) return;
 
-      const cacheKey = `${lang}|${text}`;
+      const request = ++ttsRequestRef.current;
+      ttsAudioRef.current?.pause();
+      ttsAudioRef.current = null;
 
-      if (ttsAudioRef.current) {
-        ttsAudioRef.current.pause();
-        ttsAudioRef.current = null;
-      }
-
-      let blobUrl = ttsAudioCache.current.get(cacheKey);
-      if (!blobUrl) {
-        try {
-          const username = localStorage.getItem("username");
-          const res = await fetch("/api/tts/speak", {
+      const cacheKey = `${sourceLangCode}|${text}`;
+      try {
+        let blobUrl = ttsAudioCache.current.get(cacheKey);
+        if (!blobUrl) {
+          const res = await apiRequest("/tts/speak", {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(username ? { "x-username": username } : {}),
-            },
-            body: JSON.stringify({ text, lang }),
+            body: JSON.stringify({ text, lang: sourceLangCode }),
           });
-          if (!res.ok) {
-            const err = await toApiError(res);
-            if (isUsageLimitError(err)) toast(err.message, "error");
-            return;
-          }
           const blob = await res.blob();
+          // Something else was played, or the reader was closed
+          if (request !== ttsRequestRef.current) return;
           blobUrl = URL.createObjectURL(blob);
           ttsAudioCache.current.set(cacheKey, blobUrl);
-        } catch {
-          return;
         }
-      }
 
-      const audio = new Audio(blobUrl);
-      ttsAudioRef.current = audio;
-      audio.play();
+        const audio = new Audio(blobUrl);
+        ttsAudioRef.current = audio;
+        await audio.play();
+      } catch (err) {
+        // Pausing before playback starts rejects play() with an AbortError
+        if (request === ttsRequestRef.current) showError(err);
+      }
     },
-    [lesson, toast],
+    [sourceLangCode, showError],
   );
 
   const handlePlayTts = useCallback(
@@ -488,49 +576,27 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [goPrev, closePhrasePopup]);
 
-  const handleNextPage = useCallback(() => {
-    const tokens = tokenize(page.text);
-    const seen = new Set<string>();
-    for (const token of tokens) {
-      if (!token.isWord) continue;
-      const term = normalizeWord(token.text);
-      if (seen.has(term)) continue;
-      seen.add(term);
-      const word = getWord(term);
-      if (!word || word.status === WordStatus.New) {
-        const contextSentence = extractSentence(page.text, term) ?? undefined;
-        updateWord(token.text, {
-          status: WordStatus.Known,
-          contextSentence,
-        });
-      }
-    }
+  // Finishing a page marks its remaining new words as known
+  const handleDone = useCallback(() => {
+    const words = [...mapWordsToSentences(page.text)]
+      .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
+      .map(([term, contextSentence]) => ({ term, contextSentence }));
+    markKnown(words).catch(showError);
+  }, [page.text, getWord, markKnown, showError]);
 
+  const handleNextPage = useCallback(() => {
+    handleDone();
     setPopup(null);
     setWordPopupTarget(null);
     closePhrasePopup();
     goNext();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [goNext, closePhrasePopup, page.text, getWord, updateWord]);
+  }, [goNext, closePhrasePopup, handleDone]);
 
-  const handleDone = useCallback(() => {
-    const tokens = tokenize(page.text);
-    const seen = new Set<string>();
-    for (const token of tokens) {
-      if (!token.isWord) continue;
-      const term = normalizeWord(token.text);
-      if (seen.has(term)) continue;
-      seen.add(term);
-      const word = getWord(term);
-      if (!word || word.status === WordStatus.New) {
-        const contextSentence = extractSentence(page.text, term) ?? undefined;
-        updateWord(token.text, {
-          status: WordStatus.Known,
-          contextSentence,
-        });
-      }
-    }
-  }, [page.text, getWord, updateWord]);
+  // The word that "p" reads out, however it was selected
+  useEffect(() => {
+    if (popup) lastPhraseRef.current = popup.term;
+  }, [popup]);
 
   const { syncSelectedIdx } = useReaderNavigation(textContainerRef, {
     popup,
@@ -538,7 +604,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     closePhrasePopup,
     hoveredTokenIdxRef,
     getWord,
-    updateWord,
+    onSetStatus: handleSetStatus,
     onExpandPopup: handleExpandPopup,
     onToggleTranslations: handleToggleTranslations,
     onClearTranslations: handleClearTranslations,
@@ -551,15 +617,15 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   persistedTranslationsRef.current = persistedTranslations;
 
   useEffect(() => {
-    if (!popup || !lesson?.data) return;
+    // A saved word may already have a translation, so wait for them to load
+    if (!popup || !lesson?.data || !wordsLoaded) return;
     const idx = Number(popup.element.dataset.tokenIdx);
     if (persistedTranslationsRef.current.has(idx)) return;
 
-    const word = getWord(normalizeWord(popup.term));
-    if (word?.translation) {
-      setPersistedTranslations((prev) =>
-        new Map(prev).set(idx, word.translation!),
-      );
+    const { term } = popup;
+    const saved = getWord(term)?.translation;
+    if (saved) {
+      setPersistedTranslations((prev) => new Map(prev).set(idx, saved));
       return;
     }
 
@@ -567,44 +633,33 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     const targetLang = lesson.data.collection.targetLanguage?.code;
     if (!sourceLang || !targetLang) return;
 
-    setPersistedTranslations((prev) => new Map(prev).set(idx, "\u2026"));
+    // Replace the placeholder, unless it was removed in the meantime. This runs
+    // even if another word was selected since, or the placeholder would stay.
+    const resolvePlaceholder = (translation: string | null) =>
+      setPersistedTranslations((prev) => {
+        if (prev.get(idx) !== PENDING) return prev;
+        const next = new Map(prev);
+        if (translation) next.set(idx, translation);
+        else next.delete(idx);
+        return next;
+      });
 
-    const term = popup.term;
-    let cancelled = false;
+    setPersistedTranslations((prev) => new Map(prev).set(idx, PENDING));
     apiFetch<{ data: { translation: string } }>("/translate/word", {
       method: "POST",
       body: JSON.stringify({ term, sourceLang, targetLang }),
     })
-      .then((res) => {
-        if (!cancelled) {
-          setPersistedTranslations((prev) =>
-            new Map(prev).set(idx, res.data.translation),
-          );
-          const existing = getWord(term);
-          const contextSentence = !existing?.contextSentence
-            ? extractSentence(page.text, term) ?? undefined
-            : undefined;
-          updateWord(term, {
-            translation: res.data.translation,
-            contextSentence,
-          });
-        }
+      .then(({ data: { translation } }) => {
+        resolvePlaceholder(translation);
+        // Don't replace a translation typed in while waiting
+        if (translation && !getWord(term)?.translation)
+          saveWord(term, { translation });
       })
       .catch((err) => {
-        if (!cancelled) {
-          if (isUsageLimitError(err)) toast(err.message, "error");
-          setPersistedTranslations((prev) => {
-            const next = new Map(prev);
-            next.delete(idx);
-            return next;
-          });
-        }
+        resolvePlaceholder(null);
+        showError(err);
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [popup, getWord, updateWord, lesson, page.text, toast]);
+  }, [popup, getWord, saveWord, lesson, wordsLoaded, showError]);
 
   useEffect(() => {
     const container = textContainerRef.current;
@@ -639,15 +694,15 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     const sourceLang = lesson.data.collection.sourceLanguage?.code;
     const targetLang = lesson.data.collection.targetLanguage?.code;
 
+    if (!sourceLang || !targetLang) return;
+
     setPhraseGroups((prev) =>
       new Map(prev).set(anchorWordIdx, allTokenIndices),
     );
     setPersistedTranslations((prev) =>
-      new Map(prev).set(anchorWordIdx, "\u2026"),
+      new Map(prev).set(anchorWordIdx, PENDING),
     );
     closePhrasePopup();
-
-    if (!sourceLang || !targetLang) return;
 
     apiFetch<{ data: { translation: string } }>("/translate/sentence", {
       method: "POST",
@@ -655,11 +710,14 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     })
       .then((res) => {
         setPersistedTranslations((prev) =>
-          new Map(prev).set(anchorWordIdx, res.data.translation),
+          // Unless it was removed in the meantime
+          prev.get(anchorWordIdx) === PENDING
+            ? new Map(prev).set(anchorWordIdx, res.data.translation)
+            : prev,
         );
       })
       .catch((err) => {
-        if (isUsageLimitError(err)) toast(err.message, "error");
+        showError(err);
         setPersistedTranslations((prev) => {
           const next = new Map(prev);
           next.delete(anchorWordIdx);
@@ -671,7 +729,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           return next;
         });
       });
-  }, [phrasePopup, lesson, closePhrasePopup, toast]);
+  }, [phrasePopup, lesson, closePhrasePopup, showError]);
 
   const handleWordClick = useCallback(
     (term: string, element: HTMLElement) => {
@@ -679,31 +737,21 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
       syncSelectedIdx(element);
       setWordPopupTarget(null);
       setShowTranslations(true);
-      setPopup((prev) => {
-        if (prev && normalizeWord(prev.term) === normalizeWord(term)) {
-          return null;
-        }
-        lastPhraseRef.current = term;
-        return { term, element };
-      });
+      // Clicking the same word again deselects it. Compare positions, because
+      // the text can contain the word more than once.
+      const idx = element.dataset.tokenIdx;
+      setPopup((prev) =>
+        prev?.element.dataset.tokenIdx === idx ? null : { term, element },
+      );
     },
     [closePhrasePopup, syncSelectedIdx],
   );
 
   const handleUpdateWord = useCallback(
-    async (data: {
-      translation?: string;
-      status?: number;
-      notes?: string;
-    }) => {
-      if (!wordPopupTarget) return;
-      const existing = getWord(wordPopupTarget.term);
-      const contextSentence = !existing?.contextSentence
-        ? extractSentence(page.text, wordPopupTarget.term) ?? undefined
-        : undefined;
-      await updateWord(wordPopupTarget.term, { ...data, contextSentence });
+    async (data: WordChanges) => {
+      if (wordPopupTarget) await saveWord(wordPopupTarget.term, data);
     },
-    [wordPopupTarget, updateWord, page.text, getWord],
+    [wordPopupTarget, saveWord],
   );
 
   const wordCount = useMemo(() => {
@@ -751,7 +799,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
   const { data: lessonData } = lesson;
   const currentWordForPopup = wordPopupTarget
-    ? getWord(normalizeWord(wordPopupTarget.term))
+    ? getWord(wordPopupTarget.term)
     : undefined;
 
   const lessons = lessonData.collection.lessons;
@@ -933,19 +981,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
               wordVersion={wordVersion}
               onWordClick={handleWordClick}
               persistedTranslations={persistedTranslations}
-              onRemoveTranslation={(idx) => {
-                setPersistedTranslations((prev) => {
-                  const next = new Map(prev);
-                  next.delete(idx);
-                  return next;
-                });
-                setPhraseGroups((prev) => {
-                  if (!prev.has(idx)) return prev;
-                  const next = new Map(prev);
-                  next.delete(idx);
-                  return next;
-                });
-              }}
+              onRemoveTranslation={handleRemoveTranslation}
               phraseGroups={phraseGroups}
               hideTranslations={!showTranslations}
               tokenOffset={page.tokenOffset}
@@ -1042,6 +1078,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
       {wordPopupTarget && (
         <WordPopup
+          key={wordPopupTarget.element.dataset.tokenIdx}
           term={wordPopupTarget.term}
           word={currentWordForPopup}
           anchorEl={wordPopupTarget.element}

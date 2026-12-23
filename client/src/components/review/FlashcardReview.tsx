@@ -99,23 +99,34 @@ export default function FlashcardReview({
   const [sentenceTranslating, setSentenceTranslating] = useState(false);
   const sentenceFetchRef = useRef<string | null>(null);
 
+  // Start each card on its front
   useEffect(() => {
+    let cancelled = false;
     setFlipped(false);
     setSentenceRevealed(false);
     setPreview(null);
     setEditing(false);
+    setSentenceTranslating(false);
+    apiFetch<{ data: Preview }>(`/reviews/preview/${item.word.id}`).then(
+      (res) => {
+        if (!cancelled) setPreview(res.data);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [item.word.id]);
+
+  // Also runs after saving an edit, which must not flip the card back
+  useEffect(() => {
     setTranslation(item.word.translation ?? "");
     setStatus(item.word.status);
     setNotes(item.word.notes ?? "");
     setContextSentence(item.word.contextSentence ?? "");
     setContextSentenceTranslation(item.word.contextSentenceTranslation ?? "");
     setSentenceTranslation(item.word.contextSentenceTranslation);
-    setSentenceTranslating(false);
     sentenceFetchRef.current = null;
-    apiFetch<{ data: Preview }>(`/reviews/preview/${item.word.id}`).then(
-      (res) => setPreview(res.data),
-      () => {},
-    );
   }, [
     item.word.id,
     item.word.translation,
@@ -139,7 +150,11 @@ export default function FlashcardReview({
     )
       .then((res) => {
         if (sentenceFetchRef.current !== item.word.id) return;
-        if (res.data.translation) setSentenceTranslation(res.data.translation);
+        const translated = res.data.translation;
+        if (!translated) return;
+        setSentenceTranslation(translated);
+        // Otherwise saving an edit would clear it
+        setContextSentenceTranslation((cur) => cur || translated);
       })
       .catch((err) => {
         if (isUsageLimitError(err)) toast(err.message, "error");
@@ -162,6 +177,8 @@ export default function FlashcardReview({
         contextSentenceTranslation: contextSentenceTranslation.trim() || null,
       });
       setEditing(false);
+    } catch (err) {
+      toast((err as Error).message, "error");
     } finally {
       setSaving(false);
     }
@@ -172,16 +189,17 @@ export default function FlashcardReview({
     setStatus(item.word.status);
     setNotes(item.word.notes ?? "");
     setContextSentence(item.word.contextSentence ?? "");
-    setContextSentenceTranslation(item.word.contextSentenceTranslation ?? "");
+    setContextSentenceTranslation(sentenceTranslation ?? "");
     setEditing(false);
   };
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (editing) return;
+      if (editing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === " " || e.key === "Enter") {
+        if (flipped) return; // may be meant for a focused button
         e.preventDefault();
-        if (!flipped) setFlipped(true);
+        setFlipped(true);
       }
       if (e.key === "t" || e.key === "T") {
         e.preventDefault();

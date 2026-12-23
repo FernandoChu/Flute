@@ -1,5 +1,6 @@
 import { prisma } from "../index.js";
-import { getEmptyCard } from "./srs.service.js";
+import { WordStatus } from "shared";
+import { cardToDb, getEmptyCard } from "./srs.service.js";
 
 export async function getUserWords(userId: string, languageId: number) {
   return prisma.word.findMany({
@@ -12,11 +13,11 @@ export async function createWord(data: {
   userId: string;
   languageId: number;
   term: string;
-  translation?: string;
+  translation?: string | null;
   status?: number;
-  notes?: string;
-  contextSentence?: string;
-  contextSentenceTranslation?: string;
+  notes?: string | null;
+  contextSentence?: string | null;
+  contextSentenceTranslation?: string | null;
 }) {
   const word = await prisma.word.upsert({
     where: {
@@ -45,40 +46,27 @@ export async function createWord(data: {
       contextSentence: data.contextSentence ?? null,
       contextSentenceTranslation: data.contextSentenceTranslation ?? null,
     },
-    include: { review: true },
+    // No `include` here: with one, Prisma doesn't use the database's own
+    // upsert, and saving a word twice at once can fail
   });
 
   // Auto-create review when status transitions to Learning (1+)
-  if (word.status >= 1 && word.status <= 4 && !word.review) {
-    const card = getEmptyCard();
-    await prisma.wordReview.create({
-      data: {
-        wordId: word.id,
-        due: card.due,
-        stability: card.stability,
-        difficulty: card.difficulty,
-        elapsedDays: card.elapsed_days,
-        scheduledDays: card.scheduled_days,
-        reps: card.reps,
-        lapses: card.lapses,
-        state: card.state,
-        learningSteps: card.learning_steps,
-        lastReview: card.last_review ?? null,
-      },
-    });
-  }
+  if (isLearning(word.status)) await createReviews([word.id]);
 
-  return word;
+  return prisma.word.findUniqueOrThrow({
+    where: { id: word.id },
+    include: { review: true },
+  });
 }
 
 export async function updateWord(
   wordId: string,
   data: {
-    translation?: string;
+    translation?: string | null;
     status?: number;
-    notes?: string;
-    contextSentence?: string;
-    contextSentenceTranslation?: string;
+    notes?: string | null;
+    contextSentence?: string | null;
+    contextSentenceTranslation?: string | null;
   },
 ) {
   const word = await prisma.word.update({
@@ -96,24 +84,7 @@ export async function updateWord(
   });
 
   // Auto-create review when status transitions to Learning (1+)
-  if (word.status >= 1 && word.status <= 4 && !word.review) {
-    const card = getEmptyCard();
-    await prisma.wordReview.create({
-      data: {
-        wordId: word.id,
-        due: card.due,
-        stability: card.stability,
-        difficulty: card.difficulty,
-        elapsedDays: card.elapsed_days,
-        scheduledDays: card.scheduled_days,
-        reps: card.reps,
-        lapses: card.lapses,
-        state: card.state,
-        learningSteps: card.learning_steps,
-        lastReview: card.last_review ?? null,
-      },
-    });
-  }
+  if (isLearning(word.status) && !word.review) await createReviews([word.id]);
 
   return word;
 }
@@ -123,41 +94,64 @@ export async function batchUpdateStatus(
   wordIds: string[],
   status: number,
 ) {
-  await prisma.word.updateMany({
+  const { count } = await prisma.word.updateMany({
     where: { id: { in: wordIds }, userId },
     data: { status },
   });
 
   // Auto-create reviews for words transitioning to Learning
-  if (status >= 1 && status <= 4) {
+  if (isLearning(status)) {
     const wordsWithoutReview = await prisma.word.findMany({
-      where: {
-        id: { in: wordIds },
-        userId,
-        review: null,
-      },
+      where: { id: { in: wordIds }, userId, review: null },
       select: { id: true },
     });
-
-    if (wordsWithoutReview.length > 0) {
-      const card = getEmptyCard();
-      await prisma.wordReview.createMany({
-        data: wordsWithoutReview.map((w) => ({
-          wordId: w.id,
-          due: card.due,
-          stability: card.stability,
-          difficulty: card.difficulty,
-          elapsedDays: card.elapsed_days,
-          scheduledDays: card.scheduled_days,
-          reps: card.reps,
-          lapses: card.lapses,
-          state: card.state,
-          learningSteps: card.learning_steps,
-          lastReview: card.last_review ?? null,
-        })),
-      });
-    }
+    await createReviews(wordsWithoutReview.map((w) => w.id));
   }
 
-  return { updated: wordIds.length };
+  return { updated: count };
+}
+
+/**
+ * Mark words as Known when the reader finishes a page. Only words that are
+ * New or not saved yet change; any other status is the user's own choice.
+ */
+export async function markNewWordsKnown(
+  userId: string,
+  languageId: number,
+  words: { term: string; contextSentence?: string }[],
+) {
+  const terms = words.map((w) => w.term);
+  const [, , saved] = await prisma.$transaction([
+    prisma.word.updateMany({
+      where: { userId, languageId, term: { in: terms }, status: WordStatus.New },
+      data: { status: WordStatus.Known },
+    }),
+    prisma.word.createMany({
+      data: words.map((w) => ({
+        userId,
+        languageId,
+        term: w.term,
+        status: WordStatus.Known,
+        contextSentence: w.contextSentence ?? null,
+      })),
+      skipDuplicates: true,
+    }),
+    prisma.word.findMany({
+      where: { userId, languageId, term: { in: terms } },
+    }),
+  ]);
+  return saved;
+}
+
+function isLearning(status: number): boolean {
+  return status >= WordStatus.Learning1 && status <= WordStatus.Learning4;
+}
+
+/** Create review cards. Words that got one in the meantime are skipped. */
+async function createReviews(wordIds: string[]) {
+  const card = cardToDb(getEmptyCard());
+  await prisma.wordReview.createMany({
+    data: wordIds.map((wordId) => ({ wordId, ...card })),
+    skipDuplicates: true,
+  });
 }

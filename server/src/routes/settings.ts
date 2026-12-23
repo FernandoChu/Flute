@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { prisma } from "../index.js";
-import { encrypt, decrypt } from "../services/encryption.js";
+import { encrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
 import { getTtsProvider } from "../services/tts/factory.js";
 import { getUsageSummary } from "../services/usage/usage.service.js";
@@ -56,7 +56,7 @@ router.post(
         return;
       }
 
-      const apiKeyEncrypted = encrypt(apiKey);
+      const apiKeyEncrypted = encrypt(String(apiKey).trim());
 
       const key = await prisma.apiKey.upsert({
         where: {
@@ -108,7 +108,8 @@ router.post(
   "/api-keys/test",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { provider, apiKey } = req.body;
+      const { provider } = req.body;
+      const apiKey = String(req.body.apiKey ?? "").trim();
 
       if (!provider || !apiKey) {
         res.status(400).json({
@@ -220,6 +221,12 @@ router.put(
 
       if (!Array.isArray(entries)) {
         res.status(400).json({ error: { message: "entries array is required" } });
+        return;
+      }
+      if (!entries.every((e) => e?.languageId && e.label?.trim() && e.urlTemplate?.trim())) {
+        res.status(400).json({
+          error: { message: "Each dictionary needs a language, label and URL" },
+        });
         return;
       }
 

@@ -66,7 +66,12 @@ const NAV = [
 ];
 
 function isActivePath(pathname: string, href: string, key: string): boolean {
-  if (key === "library") return pathname === "/" || pathname.startsWith("/reader");
+  if (key === "library")
+    return (
+      pathname === "/" ||
+      pathname.startsWith("/reader") ||
+      pathname.startsWith("/collection")
+    );
   return pathname.startsWith(href);
 }
 

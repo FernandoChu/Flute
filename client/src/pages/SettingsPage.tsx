@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 import { apiFetch } from "../lib/api";
+import { useToast } from "../components/Toast";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import { useReaderSettings } from "../hooks/useReaderSettings";
@@ -981,6 +982,8 @@ function AppearanceSection() {
 }
 
 export default function SettingsPage() {
+  const { toast } = useToast();
+  const onKeyError = (err: Error) => toast(err.message, "error");
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>("dictionaries");
 
@@ -1056,16 +1059,16 @@ export default function SettingsPage() {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    onError: onKeyError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
-      setApiKey("");
-      setTestResult(null);
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (provider: string) =>
       apiFetch(`/settings/api-keys/${provider}`, { method: "DELETE" }),
+    onError: onKeyError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
@@ -1092,7 +1095,15 @@ export default function SettingsPage() {
 
   const handleSave = () => {
     if (!apiKey.trim()) return;
-    saveMutation.mutate({ provider: selectedProvider, apiKey });
+    saveMutation.mutate(
+      { provider: selectedProvider, apiKey },
+      {
+        onSuccess: () => {
+          setApiKey("");
+          setTestResult(null);
+        },
+      },
+    );
   };
 
   const handleTtsTest = async () => {

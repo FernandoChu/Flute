@@ -46,7 +46,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.paused) {
-      audio.play();
+      audio.play().catch(() => {});
     } else {
       audio.pause();
     }
@@ -113,7 +113,10 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
         ref={audioRef}
         src={audioSrc}
         preload="metadata"
-        onError={() => {}}
+        // Loading a new file resets the speed
+        onLoadedMetadata={(e) => {
+          e.currentTarget.playbackRate = speed;
+        }}
       />
 
       {/* Row 1: Play/Pause | Seek bar with times | Volume + Pin toggle */}
@@ -121,7 +124,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
         <button
           onClick={togglePlay}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-ink bg-ink text-paper"
-          title={playing ? "Pause (Space)" : "Play (Space)"}
+          title={playing ? "Pause" : "Play"}
         >
           {playing ? (
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
@@ -146,7 +149,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
           value={currentTime}
           onChange={handleSeekBar}
           className="h-1.5 flex-1 cursor-pointer accent-accent"
-          title="Seek (Left/Right arrows)"
+          title="Seek"
         />
 
         <span className="mono w-10 shrink-0 text-[11px] text-ink-faint">
@@ -197,7 +200,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
           </button>
 
           {/* Rewind */}
-          <button onClick={() => seek(-skipAmount)} className={iconBtn} title={`Rewind ${skipAmount}s (←)`}>
+          <button onClick={() => seek(-skipAmount)} className={iconBtn} title={`Rewind ${skipAmount}s`}>
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
               <polygon points="12,4 2,12 12,20" />
               <polygon points="22,4 12,12 22,20" />
@@ -205,7 +208,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
           </button>
 
           {/* Forward */}
-          <button onClick={() => seek(skipAmount)} className={iconBtn} title={`Forward ${skipAmount}s (→)`}>
+          <button onClick={() => seek(skipAmount)} className={iconBtn} title={`Forward ${skipAmount}s`}>
             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
               <polygon points="2,4 12,12 2,20" />
               <polygon points="12,4 22,12 12,20" />

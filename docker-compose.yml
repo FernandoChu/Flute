@@ -8,7 +8,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      # Only reachable from this machine: the password is public
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -27,9 +28,12 @@ services:
       MONTHLY_TRANSLATION_CHARS_TOTAL: ${MONTHLY_TRANSLATION_CHARS_TOTAL:-}
       MONTHLY_TTS_CHARS_PER_USER: ${MONTHLY_TTS_CHARS_PER_USER:-}
       MONTHLY_TTS_CHARS_TOTAL: ${MONTHLY_TTS_CHARS_TOTAL:-}
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   pgdata:
+  uploads:

@@ -31,7 +31,7 @@ export function useTextSelection(
   const dragStartIdx = useRef<number | null>(null);
   const isDragging = useRef(false);
 
-  const TRAILING_PUNCT = /^[.?!]+$/;
+  const TRAILING_PUNCT = /^[.?!…。！？]+$/;
 
   function applyHighlight(container: HTMLElement, startIdx: number, endIdx: number) {
     const lo = Math.min(startIdx, endIdx);

@@ -10,7 +10,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import NavBar from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
 import { useReaderSettings } from "./hooks/useReaderSettings";
-import { apiFetch } from "./lib/api";
+import { apiFetch, ApiError } from "./lib/api";
 
 export default function App() {
   const { isLoggedIn, username, logout } = useAuth();
@@ -27,8 +27,10 @@ export default function App() {
   useEffect(() => {
     if (!username) return;
     let cancelled = false;
-    apiFetch("/auth/me").catch(() => {
-      if (!cancelled) logout();
+    apiFetch("/auth/me").catch((err) => {
+      // Stay logged in if the server is only unreachable or failing
+      const unknownUser = err instanceof ApiError && err.status === 401;
+      if (!cancelled && unknownUser) logout();
     });
     return () => {
       cancelled = true;

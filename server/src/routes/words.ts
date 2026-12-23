@@ -1,15 +1,26 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { prisma } from "../index.js";
+import { AppError } from "../middleware/errorHandler.js";
+import { normalizeWord, WordStatus } from "shared";
 import {
   getUserWords,
   createWord,
   updateWord,
   batchUpdateStatus,
+  markNewWordsKnown,
 } from "../services/word.service.js";
 
 const router = Router();
 router.use(requireAuth);
+
+function parseStatus(value: unknown): number {
+  const status = Number(value);
+  if (value === null || WordStatus[status] === undefined) {
+    throw new AppError("Invalid status", 400);
+  }
+  return status;
+}
 
 // GET /api/words?languageId=X
 router.get("/", async (req: Request, res: Response, next: NextFunction) => {
@@ -50,9 +61,9 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     const word = await createWord({
       userId: req.user.id,
       languageId: Number(languageId),
-      term: term.trim().toLowerCase(),
+      term: normalizeWord(term),
       translation,
-      status: status !== undefined ? Number(status) : undefined,
+      status: status !== undefined ? parseStatus(status) : undefined,
       notes,
       contextSentence,
       contextSentenceTranslation,
@@ -63,6 +74,37 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     next(err);
   }
 });
+
+// POST /api/words/mark-known — { languageId, words: [{ term, contextSentence? }] }
+router.post(
+  "/mark-known",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { languageId, words } = req.body;
+      if (!languageId || !Array.isArray(words)) {
+        res
+          .status(400)
+          .json({ error: { message: "languageId and words are required" } });
+        return;
+      }
+
+      const byTerm = new Map<string, { term: string; contextSentence?: string }>();
+      for (const w of words) {
+        const term = typeof w?.term === "string" ? normalizeWord(w.term) : "";
+        if (term) byTerm.set(term, { term, contextSentence: w.contextSentence });
+      }
+
+      const saved = await markNewWordsKnown(
+        req.user.id,
+        Number(languageId),
+        [...byTerm.values()],
+      );
+      res.json({ data: saved });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // PUT /api/words/:id
 router.put(
@@ -94,7 +136,7 @@ router.put(
       } = req.body;
       const word = await updateWord(id, {
         translation,
-        status: status !== undefined ? Number(status) : undefined,
+        status: status !== undefined ? parseStatus(status) : undefined,
         notes,
         contextSentence,
         contextSentenceTranslation,
@@ -128,7 +170,7 @@ router.patch(
       const result = await batchUpdateStatus(
         req.user.id,
         wordIds,
-        Number(status),
+        parseStatus(status),
       );
       res.json({ data: result });
     } catch (err) {
@@ -137,13 +179,17 @@ router.patch(
   },
 );
 
-// DELETE /api/words/all
+// DELETE /api/words/all?languageId — all words, or all in one language
 router.delete(
   "/all",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const { languageId } = req.query;
       const result = await prisma.word.deleteMany({
-        where: { userId: req.user.id },
+        where: {
+          userId: req.user.id,
+          ...(languageId !== undefined && { languageId: Number(languageId) }),
+        },
       });
       res.json({ data: { deleted: result.count } });
     } catch (err) {
@@ -166,11 +212,11 @@ router.delete(
         return;
       }
 
-      await prisma.word.deleteMany({
+      const { count } = await prisma.word.deleteMany({
         where: { id: { in: wordIds }, userId: req.user.id },
       });
 
-      res.json({ data: { deleted: wordIds.length } });
+      res.json({ data: { deleted: count } });
     } catch (err) {
       next(err);
     }

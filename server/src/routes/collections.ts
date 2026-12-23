@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { prisma } from "../index.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
+import { removeLessonAudio } from "../services/uploads.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -100,7 +101,12 @@ router.delete("/:id", async (req: Request<{ id: string }>, res: Response, next: 
   try {
     const id = req.params.id;
     await assertOwnership(req.user.id, "collection", id);
+    const lessons = await prisma.lesson.findMany({
+      where: { collectionId: id },
+      select: { id: true },
+    });
     await prisma.collection.delete({ where: { id } });
+    await Promise.all(lessons.map((l) => removeLessonAudio(req.user.id, l.id)));
     res.json({ data: { success: true } });
   } catch (err) {
     handleServiceError(err, res, next);

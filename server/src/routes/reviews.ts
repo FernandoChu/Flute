@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import type { Grade } from "ts-fsrs";
+import { WordStatus } from "shared";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
@@ -11,12 +12,23 @@ import {
   previewRatings,
   formatInterval,
 } from "../services/srs.service.js";
-import { decrypt } from "../services/encryption.js";
-import { getProvider } from "../services/translation/factory.js";
+import { getUserProvider } from "../services/translation/user-provider.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
 
 const router = Router();
 router.use(requireAuth);
+
+/** Reviews that are due. Ignored words are left out unless asked for. */
+function dueWhere(userId: string, languageId?: number, wordStatus?: number) {
+  return {
+    word: {
+      userId,
+      ...(languageId && { languageId }),
+      status: wordStatus ?? { not: WordStatus.Ignored },
+    },
+    due: { lte: new Date() },
+  };
+}
 
 // GET /api/reviews/due?languageId&wordStatus&limit=20
 router.get("/due", async (req: Request, res: Response, next: NextFunction) => {
@@ -25,12 +37,7 @@ router.get("/due", async (req: Request, res: Response, next: NextFunction) => {
     const wordStatus = req.query.wordStatus !== undefined && req.query.wordStatus !== "" ? Number(req.query.wordStatus) : undefined;
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
 
-    const where: any = {
-      word: { userId: req.user.id },
-      due: { lte: new Date() },
-    };
-    if (languageId) where.word.languageId = languageId;
-    if (wordStatus !== undefined) where.word.status = wordStatus;
+    const where = dueWhere(req.user.id, languageId, wordStatus);
 
     const reviews = await prisma.wordReview.findMany({
       where,
@@ -65,12 +72,7 @@ router.get("/due/count", async (req: Request, res: Response, next: NextFunction)
     const languageId = req.query.languageId ? Number(req.query.languageId) : undefined;
     const wordStatus = req.query.wordStatus !== undefined && req.query.wordStatus !== "" ? Number(req.query.wordStatus) : undefined;
 
-    const where: any = {
-      word: { userId: req.user.id },
-      due: { lte: new Date() },
-    };
-    if (languageId) where.word.languageId = languageId;
-    if (wordStatus !== undefined) where.word.status = wordStatus;
+    const where = dueWhere(req.user.id, languageId, wordStatus);
 
     const count = await prisma.wordReview.count({ where });
     res.json({ data: { count } });
@@ -226,15 +228,14 @@ router.post(
         return;
       }
 
-      const key = await prisma.apiKey.findFirst({ where: { userId: req.user.id } });
-      if (!key) {
+      const provider = await getUserProvider(req.user.id);
+      if (!provider) {
         res.status(400).json({
           error: { message: "No translation API key configured. Add one in Settings." },
         });
         return;
       }
 
-      const provider = getProvider(key.provider, decrypt(key.apiKeyEncrypted));
       const sentence = word.contextSentence;
       const result = await withUsageLimit(
         req.user.id,
@@ -290,8 +291,9 @@ router.get(
         return;
       }
 
-      // Get random translations from the same language, excluding the correct one
-      const distractors = await prisma.word.findMany({
+      // Other translations from the same language, without repeats of the
+      // correct answer or of each other
+      const candidates = await prisma.word.findMany({
         where: {
           userId: req.user.id,
           languageId: word.languageId,
@@ -299,13 +301,19 @@ router.get(
           translation: { not: null },
         },
         select: { id: true, translation: true },
-        take: count * 3, // Fetch extra to allow shuffling
       });
+      const seen = new Set(["", word.translation?.trim().toLowerCase()]);
+      const distractors: typeof candidates = [];
+      while (distractors.length < count && candidates.length > 0) {
+        const i = Math.floor(Math.random() * candidates.length);
+        const [candidate] = candidates.splice(i, 1);
+        const key = candidate.translation!.trim().toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        distractors.push(candidate);
+      }
 
-      // Shuffle and take `count`
-      const shuffled = distractors.sort(() => Math.random() - 0.5).slice(0, count);
-
-      res.json({ data: shuffled });
+      res.json({ data: distractors });
     } catch (err) {
       next(err);
     }

@@ -3,116 +3,96 @@ export interface Token {
   isWord: boolean;
 }
 
-// CJK Unicode ranges
-const CJK_RANGES = [
-  [0x4e00, 0x9fff], // CJK Unified Ideographs
-  [0x3400, 0x4dbf], // CJK Unified Ideographs Extension A
-  [0x20000, 0x2a6df], // CJK Unified Ideographs Extension B
-  [0xf900, 0xfaff], // CJK Compatibility Ideographs
-  [0x3040, 0x309f], // Hiragana
-  [0x30a0, 0x30ff], // Katakana
-  [0xac00, 0xd7af], // Hangul Syllables
-] as const;
+// Scripts tokenized one character at a time
+const CJK =
+  "\\u4e00-\\u9fff" + // CJK Unified Ideographs
+  "\\u3400-\\u4dbf" + // CJK Unified Ideographs Extension A
+  "\\u{20000}-\\u{2a6df}" + // CJK Unified Ideographs Extension B
+  "\\uf900-\\ufaff" + // CJK Compatibility Ideographs
+  "\\u3040-\\u309f" + // Hiragana
+  "\\u30a0-\\u30ff" + // Katakana
+  "\\uac00-\\ud7af"; // Hangul Syllables
 
-function isCJK(char: string): boolean {
-  const code = char.codePointAt(0)!;
-  return CJK_RANGES.some(([start, end]) => code >= start && code <= end);
-}
+const LETTER = "\\p{L}\\p{M}\\p{N}";
 
-function hasCJK(text: string): boolean {
-  for (const char of text) {
-    if (isCJK(char)) return true;
-  }
-  return false;
-}
-
-/**
- * Tokenize text that contains CJK characters.
- * Each CJK character becomes its own word token.
- * Non-CJK runs are tokenized normally.
- */
-function tokenizeCJK(text: string): Token[] {
-  const tokens: Token[] = [];
-  let buffer = "";
-  let bufferIsWord = false;
-
-  function flushBuffer() {
-    if (buffer) {
-      tokens.push({ text: buffer, isWord: bufferIsWord });
-      buffer = "";
-    }
-  }
-
-  for (const char of text) {
-    if (isCJK(char)) {
-      flushBuffer();
-      tokens.push({ text: char, isWord: true });
-    } else if (/\s/.test(char)) {
-      if (bufferIsWord || buffer === "") {
-        flushBuffer();
-        bufferIsWord = false;
-      }
-      buffer += char;
-    } else if (/[\p{L}\p{M}\p{N}'-]/u.test(char)) {
-      if (!bufferIsWord) {
-        flushBuffer();
-        bufferIsWord = true;
-      }
-      buffer += char;
-    } else {
-      // Punctuation
-      flushBuffer();
-      tokens.push({ text: char, isWord: false });
-    }
-  }
-  flushBuffer();
-
-  return tokens;
-}
+const TOKEN_SOURCE = [
+  `[${CJK}]`,
+  // Letters, numbers, apostrophes and hyphens. A typographic apostrophe only
+  // counts between letters, because it is also a closing quote.
+  `(?:(?![${CJK}])[${LETTER}'-]|(?<=[${LETTER}])’(?=[${LETTER}]))+`,
+  `\\s+`,
+  `[^${LETTER}'\\-\\s]+`,
+].join("|");
 
 /**
  * Tokenize text into word and non-word tokens.
- * Words are sequences of letters, numbers, apostrophes, and hyphens.
- * Everything else (whitespace, punctuation) is non-word.
+ * Words are sequences of letters, numbers, apostrophes, and hyphens; each CJK
+ * character is its own word. Everything else is non-word.
  */
 export function tokenize(text: string): Token[] {
-  if (hasCJK(text)) {
-    return tokenizeCJK(text);
-  }
-
   const tokens: Token[] = [];
-  // Match word characters (including unicode letters, accented chars, apostrophes, hyphens)
-  // or non-word sequences
-  const regex = /[\p{L}\p{M}\p{N}'-]+|\s+|[^\p{L}\p{M}\p{N}'\-\s]+/gu;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(text)) !== null) {
-    const segment = match[0];
-    const isWord = /[\p{L}\p{N}]/u.test(segment);
-    tokens.push({ text: segment, isWord });
+  for (const [segment] of text.matchAll(new RegExp(TOKEN_SOURCE, "gu"))) {
+    tokens.push({ text: segment, isWord: /[\p{L}\p{N}]/u.test(segment) });
   }
-
   return tokens;
 }
 
-/** Normalize a word for lookup: lowercase, trim */
+/** Normalize a word for lookup: lowercase, trim, straight apostrophes */
 export function normalizeWord(word: string): string {
-  return word.toLowerCase().trim();
+  return word.toLowerCase().replace(/’/g, "'").trim();
+}
+
+function splitSentences(text: string): string[] {
+  // Split after .!? followed by whitespace, after CJK sentence marks, and at
+  // newlines
+  return text
+    .split(/(?<=[.!?])\s+|(?<=[。！？])|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Map each normalized word in the text to the first sentence containing it. */
+export function mapWordsToSentences(text: string): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const sentence of splitSentences(text)) {
+    for (const token of tokenize(sentence)) {
+      if (!token.isWord) continue;
+      const term = normalizeWord(token.text);
+      if (!result.has(term)) result.set(term, sentence);
+    }
+  }
+  return result;
 }
 
 /**
- * Extract the sentence containing the given term from a text.
- * Splits on sentence-ending punctuation (.!?), newlines, or CJK sentence markers.
- * Returns the first sentence that contains the term (case-insensitive).
+ * Extract the first sentence containing the given term. Whole words are
+ * preferred, so "an" doesn't match "want".
  */
 export function extractSentence(text: string, term: string): string | null {
-  // Split on sentence boundaries: .!? followed by space/newline, or newlines
-  const sentences = text.split(/(?<=[.!?。！？])\s+|\n+/).filter((s) => s.trim());
-  const normalized = term.toLowerCase();
-  for (const sentence of sentences) {
-    if (sentence.toLowerCase().includes(normalized)) {
-      return sentence.trim();
-    }
-  }
-  return null;
+  const normalized = normalizeWord(term);
+  if (!normalized) return null;
+  return (
+    mapWordsToSentences(text).get(normalized) ??
+    splitSentences(text).find((s) => normalizeWord(s).includes(normalized)) ??
+    null
+  );
+}
+
+/**
+ * Split a sentence around occurrences of a term. Odd entries are the matches.
+ */
+export function splitByTerm(sentence: string, term: string): string[] {
+  const pattern = term
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/['’]/g, "['’]");
+  if (!pattern) return [sentence];
+  // CJK text has no word boundaries to check.
+  const boundary = `(?![${CJK}])[${LETTER}]`;
+  return sentence.split(
+    new RegExp(
+      `(?<!${boundary})(${pattern})(?!${boundary})`,
+      "giu",
+    ),
+  );
 }

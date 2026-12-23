@@ -2,36 +2,12 @@ import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
-import { decrypt } from "../services/encryption.js";
-import { getProvider } from "../services/translation/factory.js";
+import { getUserProvider } from "../services/translation/user-provider.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
 
 const router = Router();
 router.use(requireAuth);
 router.use(rateLimit);
-
-async function getUserProvider(userId: string, preferredProvider?: string) {
-  // If preferred provider specified, try that first
-  if (preferredProvider) {
-    const key = await prisma.apiKey.findUnique({
-      where: { userId_provider: { userId, provider: preferredProvider } },
-    });
-    if (key) {
-      return getProvider(preferredProvider, decrypt(key.apiKeyEncrypted));
-    }
-  }
-
-  // Otherwise, use the first available key
-  const key = await prisma.apiKey.findFirst({
-    where: { userId },
-  });
-
-  if (!key) {
-    return null;
-  }
-
-  return getProvider(key.provider, decrypt(key.apiKeyEncrypted));
-}
 
 // POST /api/translate/word
 router.post(
@@ -77,26 +53,28 @@ router.post(
       );
 
       // Cache the result
-      await prisma.translationCache.upsert({
-        where: {
-          sourceLang_targetLang_term_provider: {
+      if (result.translation) {
+        await prisma.translationCache.upsert({
+          where: {
+            sourceLang_targetLang_term_provider: {
+              sourceLang,
+              targetLang,
+              term: term.toLowerCase(),
+              provider: translationProvider.name,
+            },
+          },
+          create: {
             sourceLang,
             targetLang,
             term: term.toLowerCase(),
             provider: translationProvider.name,
+            translation: result.translation,
           },
-        },
-        create: {
-          sourceLang,
-          targetLang,
-          term: term.toLowerCase(),
-          provider: translationProvider.name,
-          translation: result.translation,
-        },
-        update: {
-          translation: result.translation,
-        },
-      });
+          update: {
+            translation: result.translation,
+          },
+        });
+      }
 
       res.json({ data: { translation: result.translation, cached: false } });
     } catch (err: any) {

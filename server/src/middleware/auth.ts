@@ -14,7 +14,8 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ) {
-  const username = req.headers["x-username"] as string | undefined;
+  // Usernames are stored in lowercase.
+  const username = (req.headers["x-username"] as string | undefined)?.toLowerCase();
 
   if (!username) {
     res.status(401).json({ error: { message: "Missing x-username header" } });

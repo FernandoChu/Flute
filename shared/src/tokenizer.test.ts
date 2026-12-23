@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { tokenize, normalizeWord } from "./tokenizer";
+import {
+  tokenize,
+  normalizeWord,
+  extractSentence,
+  mapWordsToSentences,
+  splitByTerm,
+} from "./tokenizer";
 
 describe("tokenize", () => {
   it("splits simple English text into word and non-word tokens", () => {
@@ -76,4 +82,98 @@ describe("normalizeWord", () => {
     expect(normalizeWord("hello")).toBe("hello");
   });
 
+});
+
+describe("typographic apostrophes", () => {
+  const words = (text: string) =>
+    tokenize(text)
+      .filter((t) => t.isWord)
+      .map((t) => t.text);
+
+  it("keeps them inside words", () => {
+    expect(words("zo’n don’t")).toEqual(["zo’n", "don’t"]);
+  });
+
+  it("treats them as quotes at the edge of a word", () => {
+    expect(words("‘Hello there’ she said")).toEqual([
+      "Hello",
+      "there",
+      "she",
+      "said",
+    ]);
+  });
+
+  it("matches words saved with a straight apostrophe", () => {
+    expect(normalizeWord("Don’t")).toBe(normalizeWord("don't"));
+  });
+
+  it("keeps leading straight apostrophes, as in Dutch", () => {
+    expect(words("'t is 's avonds")).toEqual(["'t", "is", "'s", "avonds"]);
+  });
+});
+
+describe("tokenize edge cases", () => {
+  it("doesn't count lone punctuation as a word", () => {
+    expect(tokenize("你 - '").filter((t) => t.isWord)).toHaveLength(1);
+  });
+
+  it("never loses text", () => {
+    const text = "“Zo’n’ dag” — l’homme’s 3½ 你好-x, e\u0301te\n’’ 'a’";
+    expect(tokenize(text).map((t) => t.text).join("")).toBe(text);
+  });
+});
+
+describe("extractSentence", () => {
+  it("matches whole words", () => {
+    expect(extractSentence("I want it. It is an egg.", "an")).toBe(
+      "It is an egg.",
+    );
+  });
+
+  it("finds phrases", () => {
+    expect(extractSentence("One. Two big dogs. Three.", "big dogs")).toBe(
+      "Two big dogs.",
+    );
+  });
+
+  it("splits CJK sentences", () => {
+    expect(extractSentence("你好。世界很大。", "世")).toBe("世界很大。");
+  });
+
+  it("returns null when the term is absent", () => {
+    expect(extractSentence("One. Two.", "three")).toBeNull();
+  });
+});
+
+describe("mapWordsToSentences", () => {
+  it("uses the first sentence and handles object property names", () => {
+    const map = mapWordsToSentences("The constructor ran. The end.");
+    expect(map.get("the")).toBe("The constructor ran.");
+    expect(map.get("constructor")).toBe("The constructor ran.");
+    expect(map.get("tostring")).toBeUndefined();
+  });
+});
+
+describe("splitByTerm", () => {
+  it("puts whole-word matches at odd positions", () => {
+    expect(splitByTerm("An ant wants an egg", "an")).toEqual([
+      "",
+      "An",
+      " ant wants ",
+      "an",
+      " egg",
+    ]);
+  });
+
+  it("accepts either apostrophe", () => {
+    expect(splitByTerm("Ik zie zo’n hond", "zo'n")[1]).toBe("zo’n");
+  });
+
+  it("matches inside CJK text", () => {
+    expect(splitByTerm("你好世界", "好")).toEqual(["你", "好", "世界"]);
+  });
+
+  it("escapes special characters", () => {
+    expect(splitByTerm("a+b", "(")).toEqual(["a+b"]);
+  });
 });

@@ -1,127 +1,127 @@
-import { useRef, useCallback, useSyncExternalStore, useEffect } from "react";
-import { apiFetch } from "../lib/api";
+import { useState, useCallback, useSyncExternalStore, useEffect } from "react";
+import { normalizeWord } from "shared";
 import type { Word } from "shared";
+import { apiFetch } from "../lib/api";
+import { useToast } from "../components/Toast";
 
 /**
  * External store for word statuses.
  * Avoids O(n) re-renders by letting each WordToken subscribe to its own term.
  */
 
-interface WordMap {
-  [normalizedTerm: string]: Word;
-}
-
 type Listener = () => void;
 
 function createWordStore() {
-  let words: WordMap = {};
+  // A Map, because text contains words like "constructor" that exist on
+  // every plain object
+  let words = new Map<string, Word>();
   let version = 0;
   const listeners = new Set<Listener>();
-
-  function getSnapshot() {
-    return version;
-  }
-
-  function subscribe(listener: Listener) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }
 
   function notify() {
     version++;
     listeners.forEach((l) => l());
   }
 
-  function setAll(wordList: Word[]) {
-    words = {};
-    for (const w of wordList) {
-      words[w.term] = w;
-    }
-    notify();
-  }
+  return {
+    getSnapshot: () => version,
+    subscribe(listener: Listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setAll(wordList: Word[]) {
+      words = new Map(wordList.map((w) => [w.term, w]));
+      notify();
+    },
+    setWords(wordList: Word[]) {
+      for (const w of wordList) words.set(w.term, w);
+      notify();
+    },
+    getWord: (term: string): Word | undefined => words.get(term),
+  };
+}
 
-  function setWord(term: string, word: Word) {
-    words[term] = word;
-    notify();
-  }
-
-  function getWord(term: string): Word | undefined {
-    return words[term];
-  }
-
-  function getAllWords(): WordMap {
-    return words;
-  }
-
-  return { getSnapshot, subscribe, notify, setAll, setWord, getWord, getAllWords };
+export interface WordChanges {
+  translation?: string | null;
+  status?: number;
+  notes?: string | null;
+  contextSentence?: string;
 }
 
 export function useWordStatuses(languageId: number | null) {
-  const storeRef = useRef(createWordStore());
-  const store = storeRef.current;
-  const loadedLangRef = useRef<number | null>(null);
+  const [store] = useState(createWordStore);
+  const [loadedLanguageId, setLoadedLanguageId] = useState<number | null>(null);
+  const { toast } = useToast();
 
   // Subscribe to store version to trigger re-render when any word changes
   const version = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   useEffect(() => {
-    if (!languageId || languageId === loadedLangRef.current) return;
+    if (!languageId) return;
 
     let cancelled = false;
     apiFetch<{ data: Word[] }>(`/words?languageId=${languageId}`).then(
       (res) => {
-        if (!cancelled) {
-          store.setAll(res.data);
-          loadedLangRef.current = languageId;
-        }
+        if (cancelled) return;
+        store.setAll(res.data);
+        setLoadedLanguageId(languageId);
+      },
+      () => {
+        if (!cancelled)
+          toast("Couldn't load your saved words. Reload the page.", "error");
       },
     );
 
     return () => {
       cancelled = true;
     };
-  }, [languageId, store]);
+  }, [languageId, store, toast]);
 
   const getWord = useCallback(
-    (term: string): Word | undefined => {
-      return store.getWord(term.toLowerCase());
-    },
+    (term: string): Word | undefined => store.getWord(normalizeWord(term)),
     [store],
   );
 
   const updateWord = useCallback(
-    async (
-      term: string,
-      data: { translation?: string; status?: number; notes?: string; contextSentence?: string },
-      existingWordId?: string,
-    ): Promise<Word> => {
-      const normalized = term.toLowerCase();
+    async (term: string, data: WordChanges): Promise<Word> => {
+      const normalized = normalizeWord(term);
       const existing = store.getWord(normalized);
-
-      if (existing || existingWordId) {
-        const id = existingWordId || existing!.id;
-        const res = await apiFetch<{ data: Word }>(`/words/${id}`, {
-          method: "PUT",
-          body: JSON.stringify(data),
-        });
-        store.setWord(normalized, res.data);
-        return res.data;
-      } else {
-        // Create new word
-        const res = await apiFetch<{ data: Word }>("/words", {
-          method: "POST",
-          body: JSON.stringify({
-            languageId,
-            term: normalized,
-            ...data,
-          }),
-        });
-        store.setWord(normalized, res.data);
-        return res.data;
-      }
+      const res = existing
+        ? await apiFetch<{ data: Word }>(`/words/${existing.id}`, {
+            method: "PUT",
+            body: JSON.stringify(data),
+          })
+        : await apiFetch<{ data: Word }>("/words", {
+            method: "POST",
+            body: JSON.stringify({ languageId, term: normalized, ...data }),
+          });
+      store.setWords([res.data]);
+      return res.data;
     },
     [languageId, store],
   );
 
-  return { getWord, updateWord, getAllWords: store.getAllWords, version };
+  /** Mark words as Known. The server leaves words with another status alone. */
+  const markKnown = useCallback(
+    async (words: { term: string; contextSentence?: string }[]) => {
+      if (words.length === 0) return;
+      const res = await apiFetch<{ data: Word[] }>("/words/mark-known", {
+        method: "POST",
+        body: JSON.stringify({ languageId, words }),
+      });
+      store.setWords(res.data);
+    },
+    [languageId, store],
+  );
+
+  return {
+    getWord,
+    updateWord,
+    markKnown,
+    version,
+    /** Until this is true, a missing word may just not be loaded yet. */
+    loaded: languageId !== null && loadedLanguageId === languageId,
+  };
 }

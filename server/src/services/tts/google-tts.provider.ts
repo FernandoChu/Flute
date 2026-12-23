@@ -13,6 +13,23 @@ export const GOOGLE_TTS_MODELS = [
   { id: "chirp", label: "Chirp HD" },
 ] as const;
 
+/**
+ * The user has one saved voice, but it only speaks one language. Return it if
+ * it fits the text's language, so other languages use Google's default voice.
+ */
+export function voiceForLanguage(
+  voice: string | null | undefined,
+  languageCode: string,
+): string | undefined {
+  if (!voice) return undefined;
+  const base = (code: string) => {
+    const lang = code.toLowerCase().split("-")[0];
+    // Google names Mandarin and Cantonese voices "cmn" and "yue"
+    return lang === "cmn" || lang === "yue" ? "zh" : lang;
+  };
+  return base(voice) === base(languageCode) ? voice : undefined;
+}
+
 export class GoogleTtsProvider implements TtsProvider {
   name = "google-tts";
   private apiKey: string;
@@ -47,6 +64,7 @@ export class GoogleTtsProvider implements TtsProvider {
             voice,
             audioConfig: { audioEncoding: "MP3" },
           },
+          { timeout: 60_000 },
         );
         buffers.push(Buffer.from(res.data.audioContent, "base64"));
       } catch (err: any) {
@@ -63,7 +81,8 @@ export class GoogleTtsProvider implements TtsProvider {
   /** List available voices for a language from Google Cloud TTS. */
   async listVoices(languageCode: string): Promise<GoogleTtsVoice[]> {
     const res = await axios.get(
-      `https://texttospeech.googleapis.com/v1/voices?key=${this.apiKey}&languageCode=${languageCode}`,
+      "https://texttospeech.googleapis.com/v1/voices",
+      { params: { key: this.apiKey, languageCode }, timeout: 10_000 },
     );
     const voices: GoogleTtsVoice[] = (res.data.voices ?? []).map((v: any) => ({
       name: v.name,
@@ -82,7 +101,7 @@ export interface GoogleTtsVoice {
 }
 
 /** Split text into chunks that fit within the byte limit, breaking on sentence boundaries. */
-function splitText(text: string, maxBytes: number): string[] {
+export function splitText(text: string, maxBytes: number): string[] {
   const encoded = Buffer.from(text, "utf-8");
   if (encoded.length <= maxBytes) return [text];
 
@@ -94,6 +113,7 @@ function splitText(text: string, maxBytes: number): string[] {
     const candidate = current ? current + " " + sentence : sentence;
     if (Buffer.byteLength(candidate, "utf-8") > maxBytes) {
       if (current) chunks.push(current);
+      current = "";
       // If a single sentence exceeds the limit, split it by words
       if (Buffer.byteLength(sentence, "utf-8") > maxBytes) {
         chunks.push(...splitByWords(sentence, maxBytes));
@@ -117,7 +137,15 @@ function splitByWords(text: string, maxBytes: number): string[] {
     const candidate = current ? current + " " + word : word;
     if (Buffer.byteLength(candidate, "utf-8") > maxBytes) {
       if (current) chunks.push(current);
-      current = word;
+      current = "";
+      // Text without spaces, such as Japanese: split anywhere
+      for (const char of word) {
+        if (Buffer.byteLength(current + char, "utf-8") > maxBytes) {
+          chunks.push(current);
+          current = "";
+        }
+        current += char;
+      }
     } else {
       current = candidate;
     }

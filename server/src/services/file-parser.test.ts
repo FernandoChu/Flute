@@ -170,3 +170,30 @@ describe("htmlToText", () => {
     expect(htmlToText(html)).toBe("Text\n\nNext paragraph.");
   });
 });
+
+describe("text cleanup", () => {
+  it("decodes numeric and named entities", () => {
+    expect(htmlToText("<p>zo&#8217;n &#x2019; caf&eacute; &Eacute; &mdash;</p>")).toBe(
+      "zo’n ’ café É —",
+    );
+  });
+
+  it("decodes only once and leaves unknown entities alone", () => {
+    expect(htmlToText("<p>&amp;lt; &bogus; &constructor; &#0;</p>")).toBe(
+      "&lt; &bogus; &constructor; &#0;",
+    );
+  });
+
+  it("removes soft hyphens and zero-width spaces", () => {
+    expect(htmlToText("<p>voor&shy;beeld a\u200Bb</p>")).toBe("voorbeeld ab");
+  });
+
+  it("normalizes Windows newlines and drops the byte order mark", () => {
+    expect(parseTxt(Buffer.from("\uFEFFa\r\nb"), "x.txt")[0].textContent).toBe("a\nb");
+  });
+
+  it("drops subtitle formatting", () => {
+    const srt = "1\r\n00:00:00,000 --> 00:00:01,000\r\n{\\an8}<i>Hi there</i>\r\n";
+    expect(parseSrt(Buffer.from(srt), "x.srt")[0].textContent).toBe("Hi there");
+  });
+});

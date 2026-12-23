@@ -1,18 +1,25 @@
 import { Router, Request, Response, NextFunction } from "express";
 import path from "node:path";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { requireAuth } from "../middleware/auth.js";
 import { ttsRateLimit } from "../middleware/rateLimit.js";
 import { prisma } from "../index.js";
 import { decrypt } from "../services/encryption.js";
 import { getTtsProvider } from "../services/tts/factory.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
-import { GoogleTtsProvider, GOOGLE_TTS_MODELS } from "../services/tts/google-tts.provider.js";
+import {
+  GoogleTtsProvider,
+  GOOGLE_TTS_MODELS,
+  voiceForLanguage,
+} from "../services/tts/google-tts.provider.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const UPLOADS_BASE = path.join(__dirname, "../../../uploads/audio");
+import {
+  AUDIO_DIR,
+  lessonAudioDir,
+  lessonAudioUrl,
+  removeLessonAudio,
+} from "../services/uploads.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -167,22 +174,23 @@ router.post(
         lesson.textContent,
         () =>
           provider.synthesize(lesson.textContent, languageCode, {
-            voice: user?.ttsVoice ?? undefined,
+            voice: voiceForLanguage(user?.ttsVoice, languageCode),
           }),
       );
 
       // Write audio to disk
-      const dir = path.join(UPLOADS_BASE, req.user.id, lesson.id);
-      fs.mkdirSync(dir, { recursive: true });
-      const filePath = path.join(dir, "audio.mp3");
-      fs.writeFileSync(filePath, result.audioContent);
+      const dir = lessonAudioDir(req.user.id, lesson.id);
+      await fs.promises.mkdir(dir, { recursive: true });
+      await fs.promises.writeFile(path.join(dir, "audio.mp3"), result.audioContent);
 
       // Update lesson with audio URL
-      const audioUrl = `/api/audio/${req.user.id}/${lesson.id}/audio.mp3`;
+      const audioUrl = lessonAudioUrl(req.user.id, lesson.id, "audio.mp3");
       await prisma.lesson.update({
         where: { id: lesson.id },
         data: { audioUrl },
       });
+      // Drop an uploaded file with another extension
+      await removeLessonAudio(req.user.id, lesson.id, "audio.mp3");
 
       res.json({ data: { audioUrl } });
     } catch (err) {
@@ -211,15 +219,14 @@ router.post(
         where: { id: req.user.id },
         select: { ttsVoice: true },
       });
-      const voice = user?.ttsVoice ?? undefined;
+      const voice = voiceForLanguage(user?.ttsVoice, lang);
 
       // Build a cache key from text + lang + voice
-      const { createHash } = await import("node:crypto");
       const hash = createHash("sha256")
         .update(`${lang}|${voice ?? ""}|${text}`)
         .digest("hex");
 
-      const cacheDir = path.join(UPLOADS_BASE, req.user.id, "tts-cache");
+      const cacheDir = path.join(AUDIO_DIR, req.user.id, "tts-cache");
       const cachePath = path.join(cacheDir, `${hash}.mp3`);
 
       // Serve from cache if available
@@ -238,8 +245,8 @@ router.post(
       );
 
       // Write to cache
-      fs.mkdirSync(cacheDir, { recursive: true });
-      fs.writeFileSync(cachePath, result.audioContent);
+      await fs.promises.mkdir(cacheDir, { recursive: true });
+      await fs.promises.writeFile(cachePath, result.audioContent);
 
       res.setHeader("Content-Type", "audio/mpeg");
       res.send(result.audioContent);

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { splitByTerm } from "shared";
 
 interface HighlightedSentenceProps {
   sentence: string;
@@ -11,18 +12,12 @@ export default function HighlightedSentence({
   term,
   underlineClassName = "border-b-2",
 }: HighlightedSentenceProps) {
-  const parts = useMemo(() => {
-    const regex = new RegExp(
-      `(${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
-      "gi",
-    );
-    return sentence.split(regex);
-  }, [sentence, term]);
+  const parts = useMemo(() => splitByTerm(sentence, term), [sentence, term]);
 
   return (
     <span>
       {parts.map((part, i) =>
-        part.toLowerCase() === term.toLowerCase() ? (
+        i % 2 === 1 ? (
           <span key={i} className={`${underlineClassName} border-accent text-ink`}>
             {part}
           </span>

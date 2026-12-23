@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../../lib/api";
 import HighlightedSentence from "../common/HighlightedSentence";
 
@@ -15,7 +15,7 @@ interface ReviewItem {
 
 interface MultipleChoiceReviewProps {
   item: ReviewItem;
-  onRate: (rating: number) => void;
+  onRate: (rating: number) => Promise<boolean>;
 }
 
 interface Distractor {
@@ -31,42 +31,57 @@ export default function MultipleChoiceReview({
   const [selected, setSelected] = useState<string | null>(null);
   const [correct, setCorrect] = useState(false);
 
+  const correctAnswer = item.word.translation || "?";
+
   useEffect(() => {
+    let cancelled = false;
     setSelected(null);
     setCorrect(false);
+    // Don't show the previous card's choices while loading
+    setChoices([]);
 
-    const correctAnswer = item.word.translation || "?";
-
+    const show = (distractors: string[]) => {
+      if (cancelled) return;
+      const all = [...distractors];
+      all.splice(Math.floor(Math.random() * (all.length + 1)), 0, correctAnswer);
+      setChoices(all);
+    };
     apiFetch<{ data: Distractor[] }>(
       `/reviews/distractors?wordId=${item.word.id}&count=3`,
     ).then(
-      (res) => {
-        const distractorTexts = res.data
-          .map((d) => d.translation ?? "")
-          .filter((t) => t && t !== correctAnswer);
-
-        const allChoices = [correctAnswer, ...distractorTexts.slice(0, 3)];
-        while (allChoices.length < 4) allChoices.push("—");
-        setChoices(allChoices.sort(() => Math.random() - 0.5));
-      },
-      () => {
-        setChoices(
-          [correctAnswer, "—", "—", "—"].sort(() => Math.random() - 0.5),
-        );
-      },
+      (res) => show(res.data.map((d) => d.translation ?? "").filter(Boolean)),
+      () => show([]),
     );
-  }, [item.word.id, item.word.translation]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [item.word.id, correctAnswer]);
+
+  const timerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   const handleSelect = (choice: string) => {
     if (selected) return;
-    const isCorrect = choice === (item.word.translation || "?");
+    const isCorrect = choice === correctAnswer;
     setSelected(choice);
     setCorrect(isCorrect);
 
-    setTimeout(() => {
-      onRate(isCorrect ? 3 : 1);
+    timerRef.current = window.setTimeout(async () => {
+      const saved = await onRate(isCorrect ? 3 : 1);
+      if (!saved) setSelected(null); // let the user try again
     }, 800);
   };
+
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const choice = choices[Number(e.key) - 1];
+      if (choice) handleSelect(choice);
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  });
 
   const hasSentence = !!item.word.contextSentence;
 
@@ -131,7 +146,7 @@ export default function MultipleChoiceReview({
 
       <div style={{ display: "grid", gap: 10 }}>
         {choices.map((choice, i) => {
-          const isCorrect = choice === (item.word.translation || "?");
+          const isCorrect = choice === correctAnswer;
           const isSelected = selected === choice;
           let borderColor = "var(--rule)";
           let background = "var(--paper-deep)";
@@ -193,7 +208,7 @@ export default function MultipleChoiceReview({
         >
           {correct
             ? "Correct."
-            : `The answer is "${item.word.translation}"`}
+            : `The answer is "${correctAnswer}"`}
         </p>
       )}
     </div>

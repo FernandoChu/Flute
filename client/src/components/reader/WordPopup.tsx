@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { WordStatus } from "shared";
 import type { Word } from "shared";
+import type { WordChanges } from "../../hooks/useWordStatuses";
 
 interface DictionaryLink {
   label: string;
@@ -13,11 +14,7 @@ interface WordPopupProps {
   word: Word | undefined;
   anchorEl: HTMLElement;
   dictionaryLinks?: DictionaryLink[];
-  onUpdateWord: (data: {
-    translation?: string;
-    status?: number;
-    notes?: string;
-  }) => Promise<void>;
+  onUpdateWord: (data: WordChanges) => Promise<void>;
   onClose: () => void;
   onPlay?: () => void;
 }
@@ -49,16 +46,31 @@ export default function WordPopup({
     null,
   );
 
+  // Show a saved value that arrives while the popup is open, such as the
+  // automatic translation, unless the user has started typing.
+  const savedTranslation = word?.translation ?? "";
+  const savedNotes = word?.notes ?? "";
+  const lastSavedRef = useRef({ translation: savedTranslation, notes: savedNotes });
+  useEffect(() => {
+    const last = lastSavedRef.current;
+    lastSavedRef.current = { translation: savedTranslation, notes: savedNotes };
+    setTranslation((cur) => (cur === last.translation ? savedTranslation : cur));
+    setNotes((cur) => (cur === last.notes ? savedNotes : cur));
+  }, [savedTranslation, savedNotes]);
+
+  // Only the edited fields. Emptied ones are saved as null.
+  const getEdits = (): WordChanges => ({
+    ...(translation !== savedTranslation && {
+      translation: translation.trim() || null,
+    }),
+    ...(notes !== savedNotes && { notes: notes.trim() || null }),
+  });
+
   const closeRef = useRef<() => void>(() => {});
   closeRef.current = () => {
-    const originalTranslation = word?.translation ?? "";
-    const originalNotes = word?.notes ?? "";
-    if (translation !== originalTranslation || notes !== originalNotes) {
-      onUpdateWord({
-        translation: translation || undefined,
-        notes: notes || undefined,
-        status: word?.status ?? WordStatus.Learning1,
-      }).catch(() => {});
+    const edits = getEdits();
+    if (Object.keys(edits).length > 0) {
+      onUpdateWord({ ...edits, status: word?.status ?? WordStatus.Learning1 });
     }
     onClose();
   };
@@ -98,11 +110,7 @@ export default function WordPopup({
   const handleStatusChange = async (status: number) => {
     setSaving(true);
     try {
-      await onUpdateWord({
-        status,
-        translation: translation || undefined,
-        notes: notes || undefined,
-      });
+      await onUpdateWord({ ...getEdits(), status });
     } finally {
       setSaving(false);
     }
@@ -112,8 +120,7 @@ export default function WordPopup({
     setSaving(true);
     try {
       await onUpdateWord({
-        translation,
-        notes: notes || undefined,
+        ...getEdits(),
         status: word?.status ?? WordStatus.Learning1,
       });
     } finally {
@@ -207,7 +214,7 @@ export default function WordPopup({
       <div className="px-4 py-3">
         <div className="mono mb-2 flex justify-between text-[10px] uppercase tracking-[0.1em] text-ink-faint">
           <span>Status</span>
-          <span className="text-ink-faint">1–4 · k · x</span>
+          <span className="text-ink-faint">1–6</span>
         </div>
         <div className="flex gap-1">
           {STATUS_BUTTONS.map((st) => {

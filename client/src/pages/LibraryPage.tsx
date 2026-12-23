@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { WordStatus } from "shared";
-import { apiFetch } from "../lib/api";
+import { apiFetch, apiUpload } from "../lib/api";
+import { useToast } from "../components/Toast";
 import CreateCollectionModal from "../components/CreateCollectionModal";
 import CreateLessonModal from "../components/CreateLessonModal";
 import EditLessonModal from "../components/EditLessonModal";
@@ -710,6 +711,8 @@ function CollectionDetail({
   onDeleteCollection: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const onError = (err: Error) => toast(err.message, "error");
   const [showChangeLanguages, setShowChangeLanguages] = useState(false);
   const [renameCollectionOpen, setRenameCollectionOpen] = useState(false);
   const [editLesson, setEditLesson] = useState<{
@@ -729,6 +732,7 @@ function CollectionDetail({
 
   const deleteLesson = useMutation({
     mutationFn: (id: string) => apiFetch(`/lessons/${id}`, { method: "DELETE" }),
+    onError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
       queryClient.invalidateQueries({ queryKey: ["collections"] });
@@ -741,6 +745,7 @@ function CollectionDetail({
         method: "PUT",
         body: JSON.stringify({ title }),
       }),
+    onError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["collections"] });
     },
@@ -759,6 +764,7 @@ function CollectionDetail({
         }),
       });
     },
+    onError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
       queryClient.invalidateQueries({ queryKey: ["collections"] });
@@ -766,22 +772,9 @@ function CollectionDetail({
   });
 
   const uploadAudio = useMutation({
-    mutationFn: async (vars: { id: string; file: File }) => {
-      const formData = new FormData();
-      formData.append("audio", vars.file);
-      const username = localStorage.getItem("username");
-      const res = await fetch(`/api/lessons/${vars.id}/audio`, {
-        method: "POST",
-        headers: username ? { "x-username": username } : {},
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(
-          body?.error?.message || `Audio upload failed: ${res.status}`,
-        );
-      }
-    },
+    mutationFn: (vars: { id: string; file: File }) =>
+      apiUpload(`/lessons/${vars.id}/audio`, "audio", vars.file),
+    onError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
     },
@@ -1109,7 +1102,7 @@ function CollectionDetail({
                     letterSpacing: "0.04em",
                   }}
                 >
-                  {String(l.position).padStart(2, "0")}
+                  {String(i + 1).padStart(2, "0")}
                 </div>
                 <div>
                   <div
@@ -1386,10 +1379,11 @@ function RenameModal({
         justifyContent: "center",
         zIndex: 100,
       }}
-      onClick={onCancel}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
     >
       <form
-        onClick={(e) => e.stopPropagation()}
         onSubmit={submit}
         style={{
           background: "var(--paper)",
@@ -1547,10 +1541,11 @@ function ChangeLanguagesModal({
         justifyContent: "center",
         zIndex: 100,
       }}
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",
@@ -1855,6 +1850,7 @@ export default function LibraryPage() {
 export function CollectionPage({ collectionId }: { collectionId: string }) {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
+  const { toast } = useToast();
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
 
   const { data: collections, isLoading } = useQuery({
@@ -1865,6 +1861,7 @@ export function CollectionPage({ collectionId }: { collectionId: string }) {
   const deleteCollection = useMutation({
     mutationFn: () =>
       apiFetch(`/collections/${collectionId}`, { method: "DELETE" }),
+    onError: (err: Error) => toast(err.message, "error"),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["collections"] });
       navigate("/");

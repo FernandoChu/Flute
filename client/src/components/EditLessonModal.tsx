@@ -65,10 +65,11 @@ export default function EditLessonModal({
         zIndex: 100,
         overflowY: "auto",
       }}
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",

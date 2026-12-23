@@ -9,7 +9,7 @@ interface Options {
   closePhrasePopup: () => void;
   hoveredTokenIdxRef: React.RefObject<number>;
   getWord: (term: string) => Word | undefined;
-  updateWord: (term: string, data: { translation?: string; status?: number; notes?: string }) => Promise<unknown>;
+  onSetStatus: (term: string, status: number) => void;
   onExpandPopup?: () => void;
   onToggleTranslations?: () => void;
   onClearTranslations?: () => void;
@@ -38,7 +38,7 @@ function extractWord(container: HTMLElement, anchorIdx: number): string {
 }
 
 function isSentenceBoundary(el: HTMLElement): boolean {
-  return /[.!?]/.test(el.textContent ?? "");
+  return /[.!?…。！？]/.test(el.textContent ?? "");
 }
 
 function isParagraphBoundary(el: HTMLElement): boolean {
@@ -97,9 +97,29 @@ function extractParagraph(container: HTMLElement, anchorIdx: number): string {
     .trim();
 }
 
+/** The first word of each sentence on the page. */
+function getSentenceStarts(container: HTMLElement): HTMLElement[] {
+  const starts: HTMLElement[] = [];
+  let atStart = true;
+  for (const el of getTokenElements(container)) {
+    if (el.hasAttribute("data-word-token")) {
+      if (atStart) starts.push(el);
+      atStart = false;
+    } else if (isSentenceBoundary(el) || isParagraphBoundary(el)) {
+      atStart = true;
+    }
+  }
+  return starts;
+}
+
+function copyText(text: string) {
+  // The clipboard is only available over HTTPS or on localhost
+  navigator.clipboard?.writeText(text).catch(() => {});
+}
+
 export function useReaderNavigation(
   textContainerRef: React.RefObject<HTMLDivElement | null>,
-  { popup, setPopup, closePhrasePopup, hoveredTokenIdxRef, getWord, updateWord, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts }: Options,
+  { popup, setPopup, closePhrasePopup, hoveredTokenIdxRef, getWord, onSetStatus, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts }: Options,
 ) {
   const { bindings } = useKeybindings();
   const selectedIdxRef = useRef<number>(-1);
@@ -117,6 +137,9 @@ export function useReaderNavigation(
       const term = el.dataset.wordText ?? el.textContent ?? "";
       el.scrollIntoView({ block: "nearest", behavior: "smooth" });
       selectedIdxRef.current = Number(el.dataset.tokenIdx);
+      // Status and copy keys act on the hovered word, which is now this one
+      // until the mouse moves
+      hoveredTokenIdxRef.current = selectedIdxRef.current;
       closePhrasePopup();
       setPopup({ term, element: el });
     }
@@ -127,6 +150,12 @@ export function useReaderNavigation(
 
       const action = matchKeybinding(e, bindings);
       if (!action) return;
+      // Leave Enter and Space to the focused button or link
+      if (
+        (e.key === "Enter" || e.key === " ") &&
+        (e.target as HTMLElement).closest("button, a")
+      )
+        return;
       e.preventDefault();
 
       const wordEls = getWordElements(container!);
@@ -176,7 +205,9 @@ export function useReaderNavigation(
 
         case "prevUnknown": {
           for (let i = 1; i <= wordEls.length; i++) {
-            const idx = (curIdx - i + wordEls.length) % wordEls.length;
+            // Without a selection, start from the end
+            const from = Math.max(curIdx, 0);
+            const idx = (from - i + wordEls.length) % wordEls.length;
             const term = normalizeWord(wordEls[idx].textContent ?? "");
             const word = getWord(term);
             if (!word || word.status === WordStatus.New) {
@@ -200,37 +231,18 @@ export function useReaderNavigation(
         }
 
         case "prevSentence": {
-          const allEls = getTokenElements(container!);
-          const curTokenIdx = selectedIdxRef.current >= 0 ? selectedIdxRef.current : 0;
-          for (let i = curTokenIdx - 1; i >= 0; i--) {
-            const el = allEls[i];
-            if (el && isSentenceBoundary(el)) {
-              for (let j = i + 1; j < allEls.length; j++) {
-                if (allEls[j].hasAttribute("data-word-token")) {
-                  selectWordElement(allEls[j]);
-                  return;
-                }
-              }
-            }
-          }
-          if (wordEls.length > 0) selectWordElement(wordEls[0]);
+          const starts = getSentenceStarts(container!);
+          const before = starts.filter(
+            (el) => Number(el.dataset.tokenIdx) < selectedIdxRef.current,
+          );
+          selectWordElement(before[before.length - 1] ?? starts[0]);
           break;
         }
         case "nextSentence": {
-          const allEls = getTokenElements(container!);
-          const curTokenIdx = selectedIdxRef.current >= 0 ? selectedIdxRef.current : 0;
-          for (let i = curTokenIdx + 1; i < allEls.length; i++) {
-            const el = allEls[i];
-            if (el && isSentenceBoundary(el)) {
-              for (let j = i + 1; j < allEls.length; j++) {
-                if (allEls[j].hasAttribute("data-word-token")) {
-                  selectWordElement(allEls[j]);
-                  return;
-                }
-              }
-            }
-          }
-          if (wordEls.length > 0) selectWordElement(wordEls[wordEls.length - 1]);
+          const next = getSentenceStarts(container!).find(
+            (el) => Number(el.dataset.tokenIdx) > selectedIdxRef.current,
+          );
+          selectWordElement(next ?? wordEls[wordEls.length - 1]);
           break;
         }
 
@@ -255,7 +267,7 @@ export function useReaderNavigation(
             setStatusKnown: WordStatus.Known,
             setStatusIgnored: WordStatus.Ignored,
           };
-          updateWord(term, { status: statusMap[action] });
+          onSetStatus(term, statusMap[action]);
           break;
         }
 
@@ -266,17 +278,17 @@ export function useReaderNavigation(
 
         case "copyWord": {
           const text = extractWord(container!, hoveredTokenIdxRef.current);
-          if (text) navigator.clipboard.writeText(text);
+          if (text) copyText(text);
           break;
         }
         case "copySentence": {
           const text = extractSentence(container!, hoveredTokenIdxRef.current);
-          if (text) navigator.clipboard.writeText(text);
+          if (text) copyText(text);
           break;
         }
         case "copyParagraph": {
           const text = extractParagraph(container!, hoveredTokenIdxRef.current);
-          if (text) navigator.clipboard.writeText(text);
+          if (text) copyText(text);
           break;
         }
       }
@@ -284,7 +296,7 @@ export function useReaderNavigation(
 
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [bindings, popup, getWord, updateWord, closePhrasePopup, setPopup, textContainerRef, hoveredTokenIdxRef, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts]);
+  }, [bindings, popup, getWord, onSetStatus, closePhrasePopup, setPopup, textContainerRef, hoveredTokenIdxRef, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts]);
 
   return { selectedIdxRef, syncSelectedIdx };
 }

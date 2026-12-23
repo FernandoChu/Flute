@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "../lib/api";
+import { apiFetch, apiUpload } from "../lib/api";
 import { extractEpubTitle } from "../lib/epub-metadata";
 
 interface Language {
@@ -81,22 +81,13 @@ export default function CreateCollectionModal({
       });
 
       if (file) {
-        const formData = new FormData();
-        formData.append("file", file);
-        const username = localStorage.getItem("username");
-        const uploadRes = await fetch(
-          `/api/collections/${res.data.id}/lessons/upload`,
-          {
-            method: "POST",
-            headers: username ? { "x-username": username } : {},
-            body: formData,
-          },
-        );
-        if (!uploadRes.ok) {
-          const body = await uploadRes.json().catch(() => null);
-          throw new Error(
-            body?.error?.message || `File upload failed: ${uploadRes.status}`,
-          );
+        const path = `/collections/${res.data.id}`;
+        try {
+          await apiUpload(`${path}/lessons/upload`, "file", file);
+        } catch (err) {
+          // Trying again would otherwise create a second collection
+          await apiFetch(path, { method: "DELETE" }).catch(() => {});
+          throw err;
         }
       }
 
@@ -126,10 +117,11 @@ export default function CreateCollectionModal({
         justifyContent: "center",
         zIndex: 100,
       }}
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",

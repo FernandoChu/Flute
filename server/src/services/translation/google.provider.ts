@@ -35,16 +35,9 @@ export class GoogleTranslateProvider implements TranslationProvider {
   ): Promise<TranslationResult> {
     const res = await axios.post(
       "https://translation.googleapis.com/language/translate/v2",
-      null,
-      {
-        params: {
-          q: text,
-          source: sourceLang,
-          target: targetLang,
-          key: this.apiKey,
-          format: "text",
-        },
-      },
+      // In the body, because long sentences don't fit in a URL
+      { q: text, source: sourceLang, target: targetLang, format: "text" },
+      { params: { key: this.apiKey }, timeout: 10_000 },
     );
 
     const translation =

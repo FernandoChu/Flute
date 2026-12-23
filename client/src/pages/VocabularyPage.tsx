@@ -5,6 +5,7 @@ import {
   keepPreviousData,
 } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
+import { useToast } from "../components/Toast";
 import VocabularyFilters from "../components/vocabulary/VocabularyFilters";
 import VocabularyTable from "../components/vocabulary/VocabularyTable";
 import Pagination from "../components/common/Pagination";
@@ -49,6 +50,7 @@ interface StatsResponse {
 
 export default function VocabularyPage() {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [languageId, setLanguageId] = useState("");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -67,13 +69,29 @@ export default function VocabularyPage() {
     limit: "20",
   }).toString();
 
-  const { data: vocabData, isLoading } = useQuery({
+  const {
+    data: vocabData,
+    isLoading,
+    isPlaceholderData,
+  } = useQuery({
     queryKey: ["vocabulary", queryParams],
     queryFn: () => apiFetch<VocabularyResponse>(`/vocabulary?${queryParams}`),
     placeholderData: keepPreviousData,
   });
 
-  const { data: statsData } = useQuery({
+  // Deleting or re-tagging words can leave fewer pages than the current one
+  const lastPage = Math.max(1, vocabData?.data.pages ?? 1);
+  useEffect(() => {
+    if (vocabData && !isPlaceholderData && page > lastPage) setPage(lastPage);
+  }, [vocabData, isPlaceholderData, page, lastPage]);
+
+  const { data: languages } = useQuery({
+    queryKey: ["languages"],
+    queryFn: () =>
+      apiFetch<{ data: { id: number; name: string }[] }>("/languages"),
+  });
+
+  const { data: statsData, isPlaceholderData: isStaleStats } = useQuery({
     queryKey: ["vocabulary-stats", languageId],
     queryFn: () => {
       const params = languageId ? `?languageId=${languageId}` : "";
@@ -148,12 +166,8 @@ export default function VocabularyPage() {
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
     queryClient.invalidateQueries({ queryKey: ["vocabulary-stats"] });
+    queryClient.invalidateQueries({ queryKey: ["review-due-count"] });
   }, [queryClient]);
-
-  const invalidateAndClearSelection = useCallback(() => {
-    invalidate();
-    setSelectedIds(new Set());
-  }, [invalidate]);
 
   const handleToggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -168,40 +182,62 @@ export default function VocabularyPage() {
     const words = vocabData?.data.words ?? [];
     setSelectedIds((prev) => {
       const allSelected = words.every((w: any) => prev.has(w.id));
-      if (allSelected) return new Set();
-      return new Set(words.map((w: any) => w.id));
+      // Keep what is selected on other pages
+      const next = new Set(prev);
+      for (const w of words) {
+        if (allSelected) next.delete(w.id);
+        else next.add(w.id);
+      }
+      return next;
     });
   }, [vocabData]);
 
+  const runBulkAction = async (path: string, options: RequestInit) => {
+    try {
+      await apiFetch(path, options);
+      setSelectedIds(new Set());
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
+    invalidate();
+  };
+
   const handleBulkStatusChange = async (newStatus: number) => {
     if (selectedIds.size === 0) return;
-    await apiFetch("/words/batch-status", {
+    await runBulkAction("/words/batch-status", {
       method: "PATCH",
       body: JSON.stringify({ wordIds: [...selectedIds], status: newStatus }),
     });
-    invalidateAndClearSelection();
   };
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return;
     if (!confirm(`Delete ${selectedIds.size} word(s)?`)) return;
-    await apiFetch("/words/batch", {
+    await runBulkAction("/words/batch", {
       method: "DELETE",
       body: JSON.stringify({ wordIds: [...selectedIds] }),
     });
-    invalidateAndClearSelection();
   };
 
+  // Deletes what the count shows: one language if filtered, otherwise all
+  const languageName = languages?.data.find(
+    (l) => String(l.id) === languageId,
+  )?.name;
   const handleDeleteAll = async () => {
     if (!stats || stats.total === 0) return;
+    const scope = languageId
+      ? `all ${stats.total} ${languageName ?? "selected-language"} words`
+      : `ALL ${stats.total} words in every language`;
     if (
       !confirm(
-        `Are you sure you want to delete ALL ${stats.total} words? This action cannot be undone.`,
+        `Are you sure you want to delete ${scope}? This action cannot be undone.`,
       )
     )
       return;
-    await apiFetch("/words/all", { method: "DELETE" });
-    invalidateAndClearSelection();
+    await runBulkAction(
+      languageId ? `/words/all?languageId=${languageId}` : "/words/all",
+      { method: "DELETE" },
+    );
   };
 
   const statCards = stats
@@ -266,10 +302,11 @@ export default function VocabularyPage() {
         </div>
         <button
           onClick={handleDeleteAll}
-          disabled={!stats || stats.total === 0}
+          // The count in the confirmation must belong to the chosen language
+          disabled={!stats || stats.total === 0 || isStaleStats}
           className="btn btn-danger sans"
         >
-          Delete all
+          Delete all{languageName && ` ${languageName}`}
         </button>
       </div>
 

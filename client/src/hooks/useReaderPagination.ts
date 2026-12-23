@@ -7,7 +7,7 @@ const DEFAULT_PER_PAGE = 8;
 function loadPerPage(): number {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v ? Number(v) : DEFAULT_PER_PAGE;
+    return Number(v) >= 1 ? Number(v) : DEFAULT_PER_PAGE;
   } catch {
     return DEFAULT_PER_PAGE;
   }
@@ -16,6 +16,32 @@ function loadPerPage(): number {
 export interface PageData {
   text: string;
   tokenOffset: number;
+  firstParagraph: number;
+}
+
+function paginate(fullText: string, perPage: number): PageData[] {
+  const paragraphs = fullText.split("\n");
+
+  // Group paragraphs into pages. Empty paragraphs don't count towards the
+  // page size but stay in the text.
+  const pages: PageData[] = [];
+  let nonEmptyCount = 0;
+  let firstParagraph = 0;
+  let tokenOffset = 0;
+
+  for (let i = 0; i < paragraphs.length; i++) {
+    if (paragraphs[i].trim()) nonEmptyCount++;
+    if (nonEmptyCount >= perPage || i === paragraphs.length - 1) {
+      const text = paragraphs.slice(firstParagraph, i + 1).join("\n");
+      pages.push({ text, tokenOffset, firstParagraph });
+      // Keeps token indices unique across pages
+      tokenOffset += tokenize(text).length;
+      firstParagraph = i + 1;
+      nonEmptyCount = 0;
+    }
+  }
+
+  return pages;
 }
 
 export function useReaderPagination(fullText: string, initialPage?: number) {
@@ -32,66 +58,26 @@ export function useReaderPagination(fullText: string, initialPage?: number) {
     if (initialPage > 0) setCurrentPage(initialPage);
   }, [initialPage]);
 
-  const setPerPage = useCallback((n: number) => {
-    setPerPageRaw(n);
-    localStorage.setItem(STORAGE_KEY, String(n));
-    setCurrentPage(0);
-  }, []);
-
-  // Split into paragraphs and compute token offsets
-  const { pages, totalPages } = useMemo(() => {
-    const paragraphs = fullText.split(/\n/);
-    // Compute token count for each paragraph, accounting for the newline separator
-    // The full text joined with \n: each paragraph except the last has a trailing \n
-    const paraData: { text: string; tokenCount: number }[] = [];
-    let running = 0;
-    for (let i = 0; i < paragraphs.length; i++) {
-      const paraText = paragraphs[i];
-      const tokens = tokenize(paraText);
-      paraData.push({ text: paraText, tokenCount: tokens.length });
-      running += tokens.length;
-      // Account for the \n separator token between paragraphs
-      if (i < paragraphs.length - 1) {
-        running += 1; // the \n itself becomes a token in the full tokenization
-      }
-    }
-
-    // Group paragraphs into pages
-    // Filter out empty paragraphs for grouping but keep them for offset tracking
-    const pageList: PageData[] = [];
-    let offset = 0;
-    let nonEmptyCount = 0;
-    let pageStartIdx = 0;
-
-    for (let i = 0; i < paraData.length; i++) {
-      if (paraData[i].text.trim()) nonEmptyCount++;
-      if (nonEmptyCount >= perPage || i === paraData.length - 1) {
-        // Compute token offset for this page's start paragraph
-        let pageOffset = 0;
-        for (let j = 0; j < pageStartIdx; j++) {
-          pageOffset += paraData[j].tokenCount;
-          if (j < paraData.length - 1) pageOffset += 1; // \n separator
-        }
-        const pageText = paragraphs.slice(pageStartIdx, i + 1).join("\n");
-        pageList.push({ text: pageText, tokenOffset: pageOffset });
-        pageStartIdx = i + 1;
-        nonEmptyCount = 0;
-      }
-    }
-
-    // Handle edge case: empty text
-    if (pageList.length === 0) {
-      pageList.push({ text: fullText, tokenOffset: 0 });
-    }
-
-    return { pages: pageList, totalPages: pageList.length };
-  }, [fullText, perPage]);
+  const pages = useMemo(() => paginate(fullText, perPage), [fullText, perPage]);
+  const totalPages = pages.length;
 
   // Clamp current page
   const safePage = Math.min(currentPage, totalPages - 1);
   if (safePage !== currentPage) setCurrentPage(safePage);
 
   const page = pages[safePage] ?? pages[0];
+
+  const setPerPage = useCallback(
+    (n: number) => {
+      setPerPageRaw(n);
+      localStorage.setItem(STORAGE_KEY, String(n));
+      // Stay at the paragraph that was at the top of the page
+      const next = paginate(fullText, n);
+      const after = next.findIndex((p) => p.firstParagraph > page.firstParagraph);
+      setCurrentPage(after === -1 ? next.length - 1 : after - 1);
+    },
+    [fullText, page.firstParagraph],
+  );
 
   const goNext = useCallback(() => {
     setCurrentPage((p) => Math.min(p + 1, totalPages - 1));

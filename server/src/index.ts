@@ -2,7 +2,6 @@ import "dotenv/config";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import { PrismaClient } from "../prisma/generated/prisma/client/client.js";
@@ -28,9 +27,9 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(cors());
 app.use(morgan("dev"));
-app.use(express.json());
+// Lessons are sent as JSON and can be long.
+app.use(express.json({ limit: "10mb" }));
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
@@ -49,8 +48,9 @@ app.use("/api/vocabulary", vocabularyRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/tts", ttsRoutes);
 
-// Global error handler
-app.use(errorHandler);
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: { message: "Not found" } });
+});
 
 // Serve client build in production
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +59,9 @@ app.use(express.static(clientDist));
 app.get("*", (_req, res, _next) => {
   res.sendFile(path.join(clientDist, "index.html"));
 });
+
+// Global error handler
+app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);

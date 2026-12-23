@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import multer from "multer";
 
 export class AppError extends Error {
   status: number;
@@ -20,7 +21,8 @@ export function errorHandler(
   // Already-sent response — nothing to do
   if (res.headersSent) return;
 
-  const status = (err as AppError).status || 500;
+  const status =
+    err instanceof multer.MulterError ? 400 : (err as AppError).status || 500;
   const code = (err as AppError).code;
 
   if (status >= 500) {
