@@ -102,6 +102,27 @@ describe("dbToCard / cardToDb", () => {
     expect(restored.learning_steps).toBe(original.learning_steps);
   });
 
+  it("restores last_review so FSRS can compute elapsed time", () => {
+    // Without last_review, the scheduler treats every review as if zero
+    // time has passed, freezing stability growth.
+    const lastReview = new Date("2026-05-01T12:00:00Z");
+    const card = dbToCard({
+      due: new Date("2026-05-10T12:00:00Z"),
+      stability: 5,
+      difficulty: 5,
+      elapsedDays: 9,
+      scheduledDays: 9,
+      reps: 3,
+      lapses: 0,
+      state: 2,
+      learningSteps: 0,
+      lastReview,
+    });
+    expect(card.last_review).toEqual(lastReview);
+    const roundTripped = cardToDb(card);
+    expect(roundTripped.lastReview).toEqual(lastReview);
+  });
+
   it("persists learning_steps progression through a Good rating", () => {
     // A card mid-way through the learning ladder should round-trip without
     // losing its step index — otherwise FSRS can't graduate it via Good.

@@ -43,6 +43,7 @@ export function dbToCard(review: {
     lapses: review.lapses,
     learning_steps: review.learningSteps,
     state: review.state as Card["state"],
+    last_review: review.lastReview ?? undefined,
   };
 }
 
@@ -58,7 +59,7 @@ export function cardToDb(card: Card) {
     lapses: card.lapses,
     state: card.state as number,
     learningSteps: card.learning_steps,
-    lastReview: new Date(),
+    lastReview: card.last_review ?? null,
   };
 }
 
