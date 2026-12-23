@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { WordStatus } from "shared";
 import { apiFetch } from "../../lib/api";
+import HighlightedSentence from "../common/HighlightedSentence";
 import StatusBadge from "./StatusBadge";
 
 interface WordRow {
@@ -9,6 +10,8 @@ interface WordRow {
   translation: string | null;
   status: number;
   notes: string | null;
+  contextSentence: string | null;
+  contextSentenceTranslation: string | null;
   language: { code: string; name: string };
   createdAt: string;
 }
@@ -68,19 +71,25 @@ export default function VocabularyTable({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTranslation, setEditTranslation] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const [editContextSentence, setEditContextSentence] = useState("");
+  const [editContextTranslation, setEditContextTranslation] = useState("");
 
   const startEdit = (word: WordRow) => {
     setEditingId(word.id);
     setEditTranslation(word.translation ?? "");
     setEditNotes(word.notes ?? "");
+    setEditContextSentence(word.contextSentence ?? "");
+    setEditContextTranslation(word.contextSentenceTranslation ?? "");
   };
 
   const saveEdit = async (wordId: string) => {
     await apiFetch(`/words/${wordId}`, {
       method: "PUT",
       body: JSON.stringify({
-        translation: editTranslation || undefined,
-        notes: editNotes || undefined,
+        translation: editTranslation.trim() || null,
+        notes: editNotes.trim() || null,
+        contextSentence: editContextSentence.trim() || null,
+        contextSentenceTranslation: editContextTranslation.trim() || null,
       }),
     });
     setEditingId(null);
@@ -136,68 +145,117 @@ export default function VocabularyTable({
         words.map((word, i) => (
           <div
             key={word.id}
-            className={`grid ${GRID_COLS} items-center gap-3.5 px-[18px] py-3.5 text-sm ${
+            className={`px-[18px] py-3.5 text-sm ${
               i < words.length - 1 ? "border-b border-rule-soft" : ""
             } ${selectedIds.has(word.id) ? "bg-accent-wash" : "bg-transparent"}`}
           >
-            <div>
-              <input
-                type="checkbox"
-                checked={selectedIds.has(word.id)}
-                onChange={() => onToggleSelect(word.id)}
-                className="accent-accent"
-              />
-            </div>
-            <div className="display overflow-hidden text-ellipsis whitespace-nowrap text-[17px] font-medium tracking-[-0.005em] text-ink">
-              {word.term}
-            </div>
-            <div
-              className={`overflow-hidden text-ellipsis italic text-ink-soft ${
-                editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
-              }`}
-            >
-              {editingId === word.id ? (
+            <div className={`grid ${GRID_COLS} items-center gap-3.5`}>
+              <div>
                 <input
-                  type="text"
-                  value={editTranslation}
-                  onChange={(e) => setEditTranslation(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") saveEdit(word.id);
-                    if (e.key === "Escape") setEditingId(null);
-                  }}
-                  autoFocus
-                  className="input px-2.5 py-1.5 text-[13px]"
+                  type="checkbox"
+                  checked={selectedIds.has(word.id)}
+                  onChange={() => onToggleSelect(word.id)}
+                  className="accent-accent"
                 />
-              ) : (
-                word.translation || "—"
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge status={word.status} />
-              <select
-                value={word.status}
-                onChange={(e) => updateStatus(word.id, Number(e.target.value))}
-                className="mono rounded border border-rule bg-transparent px-1 py-[3px] text-[10px] text-ink-soft"
+              </div>
+              <div className="display overflow-hidden text-ellipsis whitespace-nowrap text-[17px] font-medium tracking-[-0.005em] text-ink">
+                {word.term}
+              </div>
+              <div
+                className={`overflow-hidden text-ellipsis italic text-ink-soft ${
+                  editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
+                }`}
               >
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                {editingId === word.id ? (
+                  <input
+                    type="text"
+                    value={editTranslation}
+                    onChange={(e) => setEditTranslation(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") saveEdit(word.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    autoFocus
+                    className="input px-2.5 py-1.5 text-[13px]"
+                  />
+                ) : (
+                  word.translation || "—"
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge status={word.status} />
+                <select
+                  value={word.status}
+                  onChange={(e) => updateStatus(word.id, Number(e.target.value))}
+                  className="mono rounded border border-rule bg-transparent px-1 py-[3px] text-[10px] text-ink-soft"
+                >
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="mono text-[11px] text-ink-faint">
+                {word.language.name}
+              </div>
+              <div
+                className={`overflow-hidden text-ellipsis text-[12px] text-ink-faint ${
+                  editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
+                }`}
+              >
+                {editingId === word.id ? (
+                  <textarea
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        saveEdit(word.id);
+                      }
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    rows={2}
+                    className="input resize-none px-2.5 py-1.5 text-[12px]"
+                  />
+                ) : (
+                  word.notes || ""
+                )}
+              </div>
+              <div className="mono text-[11px] text-ink-faint">
+                {new Date(word.createdAt).toLocaleDateString()}
+              </div>
+              <div className="flex justify-end gap-1.5">
+                {editingId === word.id ? (
+                  <>
+                    <button
+                      onClick={() => saveEdit(word.id)}
+                      className="btn btn-ghost px-2 py-1 text-[11px] text-accent"
+                    >
+                      Save
+                    </button>
+                    <button
+                      onClick={() => setEditingId(null)}
+                      className="btn btn-ghost px-2 py-1 text-[11px] text-ink-faint"
+                    >
+                      ×
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => startEdit(word)}
+                    className="btn btn-ghost px-2 py-1 text-[11px] text-ink-faint"
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="mono text-[11px] text-ink-faint">
-              {word.language.name}
-            </div>
-            <div
-              className={`overflow-hidden text-ellipsis text-[12px] text-ink-faint ${
-                editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
-              }`}
-            >
-              {editingId === word.id ? (
+            {editingId === word.id ? (
+              <div className="mt-2 flex flex-col gap-1.5 pl-[50px] pr-[100px]">
                 <textarea
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
+                  value={editContextSentence}
+                  onChange={(e) => setEditContextSentence(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
                       e.preventDefault();
@@ -205,41 +263,43 @@ export default function VocabularyTable({
                     }
                     if (e.key === "Escape") setEditingId(null);
                   }}
+                  placeholder="Context sentence"
                   rows={2}
-                  className="input resize-none px-2.5 py-1.5 text-[12px]"
+                  className="input resize-y px-2.5 py-1.5 text-[13px]"
                 />
-              ) : (
-                word.notes || ""
-              )}
-            </div>
-            <div className="mono text-[11px] text-ink-faint">
-              {new Date(word.createdAt).toLocaleDateString()}
-            </div>
-            <div className="flex justify-end gap-1.5">
-              {editingId === word.id ? (
-                <>
-                  <button
-                    onClick={() => saveEdit(word.id)}
-                    className="btn btn-ghost px-2 py-1 text-[11px] text-accent"
-                  >
-                    Save
-                  </button>
-                  <button
-                    onClick={() => setEditingId(null)}
-                    className="btn btn-ghost px-2 py-1 text-[11px] text-ink-faint"
-                  >
-                    ×
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => startEdit(word)}
-                  className="btn btn-ghost px-2 py-1 text-[11px] text-ink-faint"
-                >
-                  Edit
-                </button>
-              )}
-            </div>
+                <textarea
+                  value={editContextTranslation}
+                  onChange={(e) => setEditContextTranslation(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      saveEdit(word.id);
+                    }
+                    if (e.key === "Escape") setEditingId(null);
+                  }}
+                  placeholder="Context translation"
+                  rows={2}
+                  className="input resize-y px-2.5 py-1.5 text-[13px] italic"
+                />
+              </div>
+            ) : (
+              word.contextSentence && (
+                <div className="mt-2 pl-[50px] pr-[100px] font-body leading-[1.5]">
+                  <p className="text-[14px] text-ink-soft">
+                    <HighlightedSentence
+                      sentence={word.contextSentence}
+                      term={word.term}
+                      underlineClassName="border-b"
+                    />
+                  </p>
+                  {word.contextSentenceTranslation && (
+                    <p className="mt-0.5 text-[13px] italic text-ink-faint">
+                      {word.contextSentenceTranslation}
+                    </p>
+                  )}
+                </div>
+              )
+            )}
           </div>
         ))
       )}
