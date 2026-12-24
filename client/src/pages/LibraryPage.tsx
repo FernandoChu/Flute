@@ -8,6 +8,7 @@ import { useToast } from "../components/Toast";
 import CreateCollectionModal from "../components/CreateCollectionModal";
 import CreateLessonModal from "../components/CreateLessonModal";
 import EditLessonModal from "../components/EditLessonModal";
+import ModalOverlay from "../components/ModalOverlay";
 
 // ----------------------------------------------------------------------------
 // Types
@@ -140,7 +141,7 @@ function CoverArt({
         overflow: "hidden",
         boxShadow:
           "0 1px 2px oklch(0 0 0 / 0.06), 0 6px 14px -8px oklch(0 0 0 / 0.2)",
-        padding: "24px 20px",
+        padding: "12% 10%",
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
@@ -362,7 +363,7 @@ function KebabMenu({
 
   useEffect(() => {
     if (!open) return;
-    const h = (e: MouseEvent) => {
+    const h = (e: PointerEvent) => {
       const t = e.target as Node;
       if (
         !triggerRef.current?.contains(t) &&
@@ -374,10 +375,10 @@ function KebabMenu({
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
-    document.addEventListener("mousedown", h);
+    document.addEventListener("pointerdown", h);
     document.addEventListener("keydown", esc);
     return () => {
-      document.removeEventListener("mousedown", h);
+      document.removeEventListener("pointerdown", h);
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
@@ -393,9 +394,9 @@ function KebabMenu({
       <button
         ref={triggerRef}
         onClick={() => setOpen((o) => !o)}
+        aria-label="More"
+        className="h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10"
         style={{
-          width: 28,
-          height: 28,
           borderRadius: 6,
           background: open ? "var(--paper-sunk)" : "transparent",
           border: "1px solid " + (open ? "var(--rule)" : "transparent"),
@@ -451,7 +452,7 @@ function KebabMenu({
                     it.onClick?.();
                     setOpen(false);
                   }}
-                  className="sans"
+                  className="sans pointer-coarse:min-h-11"
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
@@ -536,10 +537,10 @@ function ContinueBanner({
   const total = compTotal(composition);
 
   return (
-    <div className="mb-12 grid grid-cols-[140px_1fr_auto] items-center gap-7 rounded-[10px] border border-rule bg-paper-deep px-6 py-5">
+    <div className="mb-12 grid grid-cols-[140px_1fr_auto] items-center gap-7 rounded-[10px] border border-rule bg-paper-deep px-6 py-5 max-md:mb-9 max-md:grid-cols-1 max-md:gap-4 max-md:px-5">
       <Link
         href={`/collection/${collection.id}`}
-        className="cursor-pointer no-underline"
+        className="cursor-pointer no-underline max-md:hidden"
       >
         <CoverArt
           id={collection.id}
@@ -555,11 +556,11 @@ function ContinueBanner({
           {lesson.title}
         </div>
         {lesson.preview && (
-          <div className="mb-3.5 text-sm italic leading-[1.4] text-ink-soft">
+          <div className="mb-3.5 line-clamp-3 text-sm italic leading-[1.4] text-ink-soft">
             “{lesson.preview}”
           </div>
         )}
-        <div className="mono flex items-center gap-3 text-xs tracking-[0.04em] text-ink-faint">
+        <div className="mono flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tracking-[0.04em] text-ink-faint">
           <span>Paused on page {currentPage + 1}</span>
           {total > 0 && (
             <>
@@ -586,7 +587,7 @@ function ContinueBanner({
         </Link>
         <button
           onClick={onOpenCollection}
-          className="sans cursor-pointer border-0 bg-transparent px-0 py-1 text-xs text-ink-faint"
+          className="sans tap cursor-pointer border-0 bg-transparent px-0 py-1 text-xs text-ink-faint"
         >
           Open collection
         </button>
@@ -814,17 +815,17 @@ function CollectionDetail({
 
   return (
     <div
+      className="page"
       style={{
         maxWidth: 1280,
         margin: "0 auto",
-        padding: "28px 48px 48px",
         position: "relative",
         zIndex: 1,
       }}
     >
       <button
         onClick={onBack}
-        className="sans"
+        className="sans tap"
         style={{
           background: "transparent",
           border: 0,
@@ -842,24 +843,22 @@ function CollectionDetail({
       </button>
 
       <div
+        className="grid grid-cols-[180px_1fr_auto] gap-9 max-md:grid-cols-1 max-md:gap-6"
         style={{
-          display: "grid",
-          gridTemplateColumns: "180px 1fr auto",
-          gap: 36,
           alignItems: "flex-start",
           marginBottom: 36,
           paddingBottom: 28,
           borderBottom: "1px solid var(--rule)",
         }}
       >
-        <div>
+        <div className="max-md:hidden">
           <CoverArt
             id={collection.id}
             title={collection.title}
             langCode={collection.sourceLanguage.code}
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <div
             className="mono"
             style={{
@@ -874,10 +873,9 @@ function CollectionDetail({
             {collection.targetLanguage.name}
           </div>
           <h1
-            className="display"
+            className="display page-title-small"
             style={{
               margin: 0,
-              fontSize: 40,
               fontWeight: 500,
               letterSpacing: "-0.02em",
               color: "var(--ink)",
@@ -923,18 +921,11 @@ function CollectionDetail({
             </div>
           )}
         </div>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-            alignItems: "flex-end",
-          }}
-        >
+        <div className="flex flex-col items-end gap-2 max-md:w-full max-md:flex-row max-md:items-center">
           {continueLesson ? (
             <Link
               href={`/reader/${continueLesson.id}`}
-              className="btn btn-primary sans"
+              className="btn btn-primary sans max-md:flex-1"
               style={{ padding: "10px 18px", textDecoration: "none" }}
             >
               Resume →
@@ -942,7 +933,7 @@ function CollectionDetail({
           ) : (
             <button
               onClick={onAddLesson}
-              className="btn btn-primary sans"
+              className="btn btn-primary sans max-md:flex-1"
               style={{ padding: "10px 18px" }}
             >
               + Add lesson
@@ -1033,12 +1024,8 @@ function CollectionDetail({
           }}
         >
           <div
-            className="mono"
+            className="mono grid grid-cols-[48px_1fr_110px_260px_36px_24px] gap-4 px-6 py-2.5 max-lg:hidden"
             style={{
-              display: "grid",
-              gridTemplateColumns: "48px 1fr 110px 260px 36px 24px",
-              gap: 16,
-              padding: "10px 24px",
               borderBottom: "1px solid var(--rule)",
               fontSize: 10,
               letterSpacing: "0.12em",
@@ -1063,12 +1050,9 @@ function CollectionDetail({
               <Link
                 key={l.id}
                 href={`/reader/${l.id}`}
+                className="grid grid-cols-[48px_1fr_110px_260px_36px_24px] gap-4 px-6 py-4 max-lg:grid-cols-[24px_minmax(0,1fr)_auto] max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:px-4 max-lg:py-3"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "48px 1fr 110px 260px 36px 24px",
-                  gap: 16,
                   alignItems: "center",
-                  padding: "16px 24px",
                   borderBottom:
                     i < lessons.length - 1
                       ? "1px solid var(--rule-soft)"
@@ -1133,7 +1117,7 @@ function CollectionDetail({
                   )}
                 </div>
                 <div
-                  className="mono"
+                  className="mono max-lg:hidden"
                   style={{
                     fontSize: 11,
                     color: "var(--ink-faint)",
@@ -1141,7 +1125,7 @@ function CollectionDetail({
                 >
                   {words.toLocaleString()}
                 </div>
-                <div>
+                <div className="max-lg:col-span-2 max-lg:col-start-2 max-lg:row-start-2">
                   <CompositionBar comp={comp} height={6} />
                   {words > 0 && (
                     <div
@@ -1155,6 +1139,10 @@ function CollectionDetail({
                         gap: 10,
                       }}
                     >
+                      <span className="lg:hidden">
+                        {words.toLocaleString()} words
+                      </span>
+                      <span className="lg:hidden">·</span>
                       <span>{compKnownPct(comp)}% known</span>
                       <span>·</span>
                       <span>
@@ -1190,6 +1178,7 @@ function CollectionDetail({
                   ]}
                 />
                 <div
+                  className="max-lg:hidden"
                   style={{
                     color: "var(--ink-faint)",
                     fontSize: 18,
@@ -1369,20 +1358,7 @@ function RenameModal({
   }, [onCancel]);
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "oklch(0 0 0 / 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 100,
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-    >
+    <ModalOverlay onClose={onCancel}>
       <form
         onSubmit={submit}
         style={{
@@ -1390,10 +1366,9 @@ function RenameModal({
           border: "1px solid var(--rule)",
           borderRadius: 10,
           boxShadow: "var(--shadow-lg)",
-          padding: 28,
+          padding: "clamp(20px, 5vw, 28px)",
           width: "100%",
           maxWidth: 460,
-          margin: "0 16px",
         }}
       >
         <div
@@ -1464,7 +1439,7 @@ function RenameModal({
           </button>
         </div>
       </form>
-    </div>
+    </ModalOverlay>
   );
 }
 
@@ -1531,30 +1506,16 @@ function ChangeLanguagesModal({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "oklch(0 0 0 / 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 100,
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <ModalOverlay onClose={onClose}>
       <div
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",
           borderRadius: 10,
           boxShadow: "var(--shadow-lg)",
-          padding: 28,
+          padding: "clamp(20px, 5vw, 28px)",
           width: "100%",
           maxWidth: 460,
-          margin: "0 16px",
         }}
       >
         <div
@@ -1646,7 +1607,7 @@ function ChangeLanguagesModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 
@@ -1727,10 +1688,10 @@ export default function LibraryPage() {
   // Grid view
   return (
     <div
+      className="page"
       style={{
         maxWidth: 1280,
         margin: "0 auto",
-        padding: "36px 48px 48px",
         position: "relative",
         zIndex: 1,
       }}
@@ -1759,10 +1720,9 @@ export default function LibraryPage() {
             Your library
           </div>
           <h1
-            className="display"
+            className="display page-title"
             style={{
               margin: 0,
-              fontSize: 44,
               fontWeight: 500,
               letterSpacing: "-0.02em",
               color: "var(--ink)",
@@ -1816,13 +1776,7 @@ export default function LibraryPage() {
       )}
 
       {collectionList.length > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gap: "48px 36px",
-          }}
-        >
+        <div className="grid grid-cols-4 gap-x-9 gap-y-12 max-lg:grid-cols-3 max-sm:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-8">
           {collectionList.map((col) => (
             <LibraryCard
               key={col.id}

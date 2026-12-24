@@ -166,6 +166,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Keep clear of the camera and rounded corners of phones */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
+}
+
 /* Paper grain — very subtle */
 body::before {
   content: "";
@@ -283,9 +289,11 @@ select {
   justify-content: center;
   gap: 6px;
 }
-.btn:hover:not(:disabled) {
-  background: var(--paper-deep);
-  border-color: var(--ink-ghost);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--paper-deep);
+    border-color: var(--ink-ghost);
+  }
 }
 .btn:disabled {
   opacity: 0.4;
@@ -296,35 +304,43 @@ select {
   color: var(--paper);
   border-color: var(--ink);
 }
-.btn-primary:hover:not(:disabled) {
-  background: oklch(from var(--ink) calc(l + 0.08) c h);
-  border-color: var(--ink);
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    background: oklch(from var(--ink) calc(l + 0.08) c h);
+    border-color: var(--ink);
+  }
 }
 .btn-accent {
   background: var(--accent);
   color: var(--paper);
   border-color: var(--accent);
 }
-.btn-accent:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
+@media (hover: hover) {
+  .btn-accent:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent-soft);
+  }
 }
 .btn-ghost {
   border-color: transparent;
   background: transparent;
 }
-.btn-ghost:hover:not(:disabled) {
-  background: var(--paper-deep);
-  border-color: var(--rule);
+@media (hover: hover) {
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--paper-deep);
+    border-color: var(--rule);
+  }
 }
 .btn-danger {
   color: var(--accent);
   border-color: var(--rule);
   background: var(--paper);
 }
-.btn-danger:hover:not(:disabled) {
-  background: var(--accent-wash);
-  border-color: var(--accent);
+@media (hover: hover) {
+  .btn-danger:hover:not(:disabled) {
+    background: var(--accent-wash);
+    border-color: var(--accent);
+  }
 }
 
 .input {
@@ -427,6 +443,45 @@ select {
   }
 }
 
+.page {
+  padding: 36px 48px 48px;
+}
+.page-title {
+  font-size: 44px;
+}
+.page-title-small {
+  font-size: 40px;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Fingers need bigger targets than a mouse */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 40px;
+  }
+  input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+  }
+  /* Small text links: a bigger target that looks the same */
+  .tap {
+    position: relative;
+  }
+  .tap::after {
+    content: "";
+    position: absolute;
+    inset: -12px -6px;
+  }
+  /* iPhones zoom in on fields with smaller text than this */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
 /* On phones, popups become sheets at the bottom of the screen */
 @media (width < 40rem) {
   :root {
@@ -436,6 +491,14 @@ select {
   body:has(:is(input:not([type="checkbox"], [type="range"]), textarea):focus)
     .tab-bar {
     display: none;
+  }
+  .page {
+    padding: 24px 20px 32px;
+  }
+  .page-title,
+  .page-title-small {
+    font-size: 32px;
+    line-height: 1.15;
   }
   .sheet {
     position: fixed !important;

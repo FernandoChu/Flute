@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 import { apiFetch } from "../lib/api";
 import { useToast } from "../components/Toast";
+import { useAuth } from "../hooks/useAuth";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import { useReaderSettings } from "../hooks/useReaderSettings";
@@ -79,10 +80,8 @@ function Row({
 }) {
   return (
     <div
+      className="grid grid-cols-[260px_minmax(0,1fr)] gap-10 max-md:grid-cols-1 max-md:gap-3.5"
       style={{
-        display: "grid",
-        gridTemplateColumns: "260px 1fr",
-        gap: 40,
         padding: "22px 0",
         borderTop: "1px solid var(--rule-soft)",
         alignItems: "flex-start",
@@ -165,7 +164,7 @@ function LangSection({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
+          gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
           gridTemplateRows: "auto auto",
           columnGap: 14,
           rowGap: 6,
@@ -861,7 +860,7 @@ function AppearanceSection() {
         label="Theme"
         sub="Applies across the whole app. Sepia warms the page; Dark is low-contrast study mode."
       >
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           {THEME_SWATCHES.map((t) => {
             const active = settings.theme === t.key;
             return (
@@ -983,6 +982,7 @@ function AppearanceSection() {
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const { username, logout } = useAuth();
   const onKeyError = (err: Error) => toast(err.message, "error");
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>("dictionaries");
@@ -1148,10 +1148,10 @@ export default function SettingsPage() {
 
   return (
     <div
+      className="page"
       style={{
         maxWidth: 1100,
         margin: "0 auto",
-        padding: "36px 48px 48px",
         position: "relative",
         zIndex: 1,
       }}
@@ -1171,10 +1171,9 @@ export default function SettingsPage() {
           Settings
         </div>
         <h1
-          className="display"
+          className="display page-title"
           style={{
             margin: 0,
-            fontSize: 44,
             fontWeight: 500,
             letterSpacing: "-0.02em",
             color: "var(--ink)",
@@ -1186,6 +1185,7 @@ export default function SettingsPage() {
 
       {/* Tabs */}
       <div
+        className="no-scrollbar overflow-x-auto max-md:-mx-5 max-md:px-3"
         style={{
           display: "flex",
           gap: 4,
@@ -1197,7 +1197,7 @@ export default function SettingsPage() {
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className="sans"
+            className="sans shrink-0"
             style={{
               position: "relative",
               padding: "10px 16px",
@@ -1216,7 +1216,7 @@ export default function SettingsPage() {
                   position: "absolute",
                   left: 0,
                   right: 0,
-                  bottom: -1,
+                  bottom: 0,
                   height: 2,
                   background: "var(--ink)",
                   borderRadius: 1,
@@ -1225,6 +1225,21 @@ export default function SettingsPage() {
             )}
           </button>
         ))}
+      </div>
+
+      {/* On larger screens this is in the navigation bar */}
+      <div className="my-4 flex items-center justify-between sm:hidden">
+        <span className="sans text-[14px] text-ink-soft">
+          Signed in as <strong>{username}</strong>
+        </span>
+        <button
+          onClick={() =>
+            logout().catch(() => toast("Couldn't sign out. Try again.", "error"))
+          }
+          className="btn"
+        >
+          Sign out
+        </button>
       </div>
 
       <div style={sectionStyle}>

@@ -256,10 +256,10 @@ export default function VocabularyPage() {
 
   return (
     <div
+      className="page"
       style={{
         maxWidth: 1280,
         margin: "0 auto",
-        padding: "36px 48px 48px",
         position: "relative",
         zIndex: 1,
       }}
@@ -288,10 +288,9 @@ export default function VocabularyPage() {
             Vocabulary
           </div>
           <h1
-            className="display"
+            className="display page-title"
             style={{
               margin: 0,
-              fontSize: 44,
               fontWeight: 500,
               letterSpacing: "-0.02em",
               color: "var(--ink)",
@@ -311,24 +310,14 @@ export default function VocabularyPage() {
       </div>
 
       {stats && stats.total > 0 && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(5, 1fr)",
-            border: "1px solid var(--rule)",
-            borderRadius: 10,
-            overflow: "hidden",
-            marginBottom: 28,
-            background: "var(--paper-deep)",
-          }}
-        >
+        <div className="mb-7 grid grid-cols-5 gap-px overflow-hidden rounded-[10px] border border-rule bg-rule max-md:grid-cols-6">
           {statCards.map((s, i) => (
             <div
               key={s.label}
-              style={{
-                padding: "18px 22px",
-                borderRight: i < 4 ? "1px solid var(--rule)" : 0,
-              }}
+              // On phones, three above two
+              className={`bg-paper-deep px-[22px] py-[18px] max-md:px-3.5 max-md:py-3 ${
+                i < 3 ? "max-md:col-span-2" : "max-md:col-span-3"
+              }`}
             >
               <div
                 className="mono"
@@ -342,9 +331,8 @@ export default function VocabularyPage() {
                 {s.label}
               </div>
               <div
-                className="display"
+                className="display text-[32px] max-md:text-[24px]"
                 style={{
-                  fontSize: 32,
                   fontWeight: 500,
                   letterSpacing: "-0.01em",
                   color: s.accent ? "var(--accent)" : "var(--ink)",
@@ -382,6 +370,7 @@ export default function VocabularyPage() {
           <div
             style={{
               display: "flex",
+              flexWrap: "wrap",
               alignItems: "center",
               gap: 8,
             }}
@@ -460,6 +449,8 @@ export default function VocabularyPage() {
           <div
             style={{
               display: "flex",
+              flexWrap: "wrap",
+              gap: 12,
               justifyContent: "space-between",
               alignItems: "center",
               marginTop: 18,

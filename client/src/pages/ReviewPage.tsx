@@ -219,10 +219,10 @@ export default function ReviewPage() {
   if (!started) {
     return (
       <div
+        className="page"
         style={{
           maxWidth: 540,
           margin: "0 auto",
-          padding: "36px 48px 48px",
           position: "relative",
           zIndex: 1,
         }}
@@ -241,10 +241,9 @@ export default function ReviewPage() {
             Review session · FSRS
           </div>
           <h1
-            className="display"
+            className="display page-title"
             style={{
               margin: 0,
-              fontSize: 44,
               fontWeight: 500,
               letterSpacing: "-0.02em",
               color: "var(--ink)",
@@ -414,10 +413,10 @@ export default function ReviewPage() {
   if (finished) {
     return (
       <div
+        className="page"
         style={{
           maxWidth: 640,
           margin: "0 auto",
-          padding: "36px 48px 48px",
           position: "relative",
           zIndex: 1,
         }}
@@ -465,11 +464,11 @@ export default function ReviewPage() {
 
   return (
     <div
+      className="page"
       style={{
         maxWidth: 900,
         margin: "0 auto",
-        padding: "36px 48px 48px",
-        minHeight: "calc(100vh - 58px)",
+        minHeight: "calc(100dvh - 58px - var(--bottom-bar))",
         display: "flex",
         flexDirection: "column",
         position: "relative",

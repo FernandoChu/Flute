@@ -74,10 +74,8 @@ export default function LoginPage() {
 
   return (
     <div
+      className="grid min-h-dvh grid-cols-2 max-md:grid-cols-1 max-md:grid-rows-[auto_1fr]"
       style={{
-        minHeight: "100vh",
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
         background: "var(--paper)",
         position: "relative",
         zIndex: 1,
@@ -85,12 +83,8 @@ export default function LoginPage() {
     >
       {/* Left: brand pane */}
       <div
+        className="flex flex-col justify-between border-r border-rule px-18 py-16 max-md:gap-8 max-md:border-b max-md:border-r-0 max-md:px-6 max-md:py-8"
         style={{
-          padding: "64px 72px",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          borderRight: "1px solid var(--rule)",
           background: "var(--paper-deep)",
           position: "relative",
           overflow: "hidden",
@@ -125,10 +119,9 @@ export default function LoginPage() {
             A reading-first language app
           </div>
           <h1
-            className="display"
+            className="display text-[68px] max-lg:text-[52px] max-md:text-[40px]"
             style={{
               margin: 0,
-              fontSize: 68,
               fontWeight: 400,
               letterSpacing: "-0.025em",
               lineHeight: 1.02,
@@ -140,6 +133,7 @@ export default function LoginPage() {
             <span style={{ fontStyle: "italic" }}>into</span> a language.
           </h1>
           <p
+            className="max-md:hidden"
             style={{
               marginTop: 24,
               maxWidth: 440,
@@ -158,7 +152,7 @@ export default function LoginPage() {
         </div>
 
         <div
-          className="mono"
+          className="mono max-md:hidden"
           style={{
             fontSize: 10,
             letterSpacing: "0.14em",
@@ -171,14 +165,7 @@ export default function LoginPage() {
       </div>
 
       {/* Right: login form */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: 64,
-        }}
-      >
+      <div className="flex items-center justify-center p-16 max-md:items-start max-md:px-6 max-md:py-10">
         <div style={{ width: "100%", maxWidth: 400 }}>
           <div
             className="mono"

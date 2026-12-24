@@ -23,7 +23,7 @@ export default function ReviewSummary({
       <div className="mono mb-3 text-[10px] uppercase tracking-[0.14em] text-ink-faint">
         Session complete
       </div>
-      <h2 className="display m-0 text-[44px] font-medium tracking-[-0.02em] text-ink">
+      <h2 className="display m-0 text-[44px] max-sm:text-[32px] font-medium tracking-[-0.02em] text-ink">
         {total} card{total !== 1 ? "s" : ""} reviewed.
       </h2>
 
@@ -31,7 +31,7 @@ export default function ReviewSummary({
         {BUCKETS.map((b) => (
           <div
             key={b.key}
-            className="relative overflow-hidden rounded-lg border border-rule bg-paper-deep px-3.5 py-5 text-left"
+            className="relative overflow-hidden rounded-lg border border-rule bg-paper-deep px-3.5 py-5 max-sm:px-2.5 text-left"
           >
             <div
               className="absolute bottom-0 left-0 top-0 w-[3px]"

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiUpload } from "../lib/api";
+import ModalOverlay from "./ModalOverlay";
 
 type Mode = "paste" | "upload";
 
@@ -81,30 +82,16 @@ export default function CreateLessonModal({
   const isPending = create.isPending;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "oklch(0 0 0 / 0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 100,
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <ModalOverlay onClose={onClose}>
       <div
         style={{
           background: "var(--paper)",
           border: "1px solid var(--rule)",
           borderRadius: 10,
           boxShadow: "var(--shadow-lg)",
-          padding: 28,
+          padding: "clamp(20px, 5vw, 28px)",
           width: "100%",
           maxWidth: 560,
-          margin: "0 16px",
         }}
       >
         <div
@@ -285,6 +272,6 @@ export default function CreateLessonModal({
           </div>
         </form>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

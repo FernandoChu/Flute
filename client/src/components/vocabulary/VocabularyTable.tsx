@@ -54,10 +54,12 @@ function SortIndicator({
   );
 }
 
+// Below lg, a word takes several lines: the term with its status, then the
+// translation, then the notes
 const GRID_COLS =
-  "grid-cols-[36px_200px_1fr_120px_140px_1fr_120px_80px]";
+  "grid-cols-[36px_200px_1fr_120px_140px_1fr_120px_80px] max-lg:grid-cols-[24px_minmax(0,1fr)_auto]";
 const SORT_BTN =
-  "mono cursor-pointer border-0 bg-transparent p-0 text-left text-inherit";
+  "mono tap cursor-pointer border-0 bg-transparent p-0 text-left text-inherit";
 
 export default function VocabularyTable({
   words,
@@ -117,7 +119,7 @@ export default function VocabularyTable({
   return (
     <div className="overflow-hidden rounded-[10px] border border-rule bg-paper-deep">
       <div
-        className={`mono grid ${GRID_COLS} items-center gap-3.5 border-b border-rule px-[18px] py-3 text-[10px] uppercase tracking-[0.12em] text-ink-faint`}
+        className={`mono grid ${GRID_COLS} max-lg:flex max-lg:flex-wrap items-center gap-3.5 border-b border-rule px-[18px] py-3 text-[10px] uppercase tracking-[0.12em] text-ink-faint`}
       >
         <div>
           <input
@@ -130,18 +132,18 @@ export default function VocabularyTable({
         <button onClick={() => onSort("term")} className={SORT_BTN}>
           Term <SortIndicator field="term" sortBy={sortBy} sortDir={sortDir} />
         </button>
-        <span>Translation</span>
+        <span className="max-lg:hidden">Translation</span>
         <button onClick={() => onSort("status")} className={SORT_BTN}>
           Status{" "}
           <SortIndicator field="status" sortBy={sortBy} sortDir={sortDir} />
         </button>
-        <span>Language</span>
-        <span>Notes</span>
+        <span className="max-lg:hidden">Language</span>
+        <span className="max-lg:hidden">Notes</span>
         <button onClick={() => onSort("createdAt")} className={SORT_BTN}>
           Added{" "}
           <SortIndicator field="createdAt" sortBy={sortBy} sortDir={sortDir} />
         </button>
-        <span />
+        <span className="max-lg:hidden" />
       </div>
 
       {words.length === 0 ? (
@@ -156,7 +158,9 @@ export default function VocabularyTable({
               i < words.length - 1 ? "border-b border-rule-soft" : ""
             } ${selectedIds.has(word.id) ? "bg-accent-wash" : "bg-transparent"}`}
           >
-            <div className={`grid ${GRID_COLS} items-center gap-3.5`}>
+            <div
+              className={`grid ${GRID_COLS} items-center gap-3.5 max-lg:gap-y-1.5`}
+            >
               <div>
                 <input
                   type="checkbox"
@@ -165,11 +169,11 @@ export default function VocabularyTable({
                   className="accent-accent"
                 />
               </div>
-              <div className="display overflow-hidden text-ellipsis whitespace-nowrap text-[17px] font-medium tracking-[-0.005em] text-ink">
+              <div className="display overflow-hidden text-ellipsis whitespace-nowrap max-lg:whitespace-normal max-lg:break-words text-[17px] font-medium tracking-[-0.005em] text-ink">
                 {word.term}
               </div>
               <div
-                className={`overflow-hidden text-ellipsis italic text-ink-soft ${
+                className={`overflow-hidden text-ellipsis italic text-ink-soft max-lg:col-start-2 max-lg:row-start-2 max-lg:whitespace-normal ${
                   editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
                 }`}
               >
@@ -189,12 +193,14 @@ export default function VocabularyTable({
                   word.translation || "—"
                 )}
               </div>
-              <div className="flex items-center gap-2">
-                <StatusBadge status={word.status} />
+              <div className="flex items-center gap-2 max-lg:col-start-3 max-lg:row-start-1">
+                <span className="max-sm:hidden">
+                  <StatusBadge status={word.status} />
+                </span>
                 <select
                   value={word.status}
                   onChange={(e) => updateStatus(word.id, Number(e.target.value))}
-                  className="mono rounded border border-rule bg-transparent px-1 py-[3px] text-[10px] text-ink-soft"
+                  className="mono rounded border border-rule bg-transparent px-1 py-[3px] pointer-coarse:min-h-9 text-[10px] text-ink-soft"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -203,11 +209,13 @@ export default function VocabularyTable({
                   ))}
                 </select>
               </div>
-              <div className="mono text-[11px] text-ink-faint">
+              <div className="mono text-[11px] text-ink-faint max-lg:hidden">
                 {word.language.name}
               </div>
               <div
-                className={`overflow-hidden text-ellipsis text-[12px] text-ink-faint ${
+                className={`overflow-hidden text-ellipsis text-[12px] text-ink-faint max-lg:col-span-2 max-lg:col-start-2 max-lg:whitespace-normal ${
+                  word.notes || editingId === word.id ? "" : "max-lg:hidden"
+                } ${
                   editingId === word.id ? "whitespace-normal" : "whitespace-nowrap"
                 }`}
               >
@@ -229,10 +237,10 @@ export default function VocabularyTable({
                   word.notes || ""
                 )}
               </div>
-              <div className="mono text-[11px] text-ink-faint">
+              <div className="mono text-[11px] text-ink-faint max-lg:hidden">
                 {new Date(word.createdAt).toLocaleDateString()}
               </div>
-              <div className="flex justify-end gap-1.5">
+              <div className="flex justify-end gap-1.5 max-lg:col-start-3 max-lg:row-start-2">
                 {editingId === word.id ? (
                   <>
                     <button
@@ -259,7 +267,7 @@ export default function VocabularyTable({
               </div>
             </div>
             {editingId === word.id ? (
-              <div className="mt-2 flex flex-col gap-1.5 pl-[50px] pr-[100px]">
+              <div className="mt-2 flex flex-col gap-1.5 pl-[50px] pr-[100px] max-lg:pl-[38px] max-lg:pr-0">
                 <textarea
                   value={editContextSentence}
                   onChange={(e) => setEditContextSentence(e.target.value)}
@@ -291,7 +299,7 @@ export default function VocabularyTable({
               </div>
             ) : (
               word.contextSentence && (
-                <div className="mt-2 pl-[50px] pr-[100px] font-body leading-[1.5]">
+                <div className="mt-2 pl-[50px] pr-[100px] max-lg:pl-[38px] max-lg:pr-0 font-body leading-[1.5]">
                   <p className="text-[14px] text-ink-soft">
                     <HighlightedSentence
                       sentence={word.contextSentence}

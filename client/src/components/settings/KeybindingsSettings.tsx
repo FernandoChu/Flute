@@ -49,9 +49,8 @@ export default function KeybindingsSettings() {
       </div>
 
       <div
+        className="grid grid-cols-[1fr_180px_60px] max-sm:grid-cols-[minmax(0,1fr)_120px_32px]"
         style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 180px 60px",
           fontFamily: "var(--font-mono)",
           fontSize: 10,
           letterSpacing: "0.12em",
@@ -87,9 +86,8 @@ export default function KeybindingsSettings() {
             {groupBindings.map((binding) => (
               <div
                 key={binding.action}
+                className="grid grid-cols-[1fr_180px_60px] max-sm:grid-cols-[minmax(0,1fr)_120px_32px]"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 180px 60px",
                   alignItems: "center",
                   padding: "8px 0",
                   borderBottom: "1px solid var(--rule-soft)",

@@ -92,7 +92,7 @@ export default function MultipleChoiceReview({
           background: "var(--paper-deep)",
           border: "1px solid var(--rule)",
           borderRadius: 14,
-          padding: "48px 48px",
+          padding: "48px clamp(20px, 6vw, 48px)",
           textAlign: "center",
           marginBottom: 24,
           boxShadow: "var(--shadow-md)",
@@ -133,7 +133,8 @@ export default function MultipleChoiceReview({
           <div
             className="display"
             style={{
-              fontSize: 56,
+              fontSize: "clamp(36px, 10vw, 56px)",
+              overflowWrap: "anywhere",
               fontWeight: 500,
               color: "var(--ink)",
               letterSpacing: "-0.02em",
@@ -188,7 +189,7 @@ export default function MultipleChoiceReview({
                 transition: "all 120ms ease",
               }}
             >
-              <span className="kbd">{i + 1}</span>
+              <span className="kbd pointer-coarse:hidden!">{i + 1}</span>
               {choice}
             </button>
           );

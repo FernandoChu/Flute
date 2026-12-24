@@ -220,7 +220,7 @@ export default function FlashcardReview({
       {/* Flashcard */}
       <div
         onClick={() => !flipped && !editing && setFlipped(true)}
-        className={`relative flex min-h-[420px] flex-col rounded-[14px] border border-rule bg-paper-deep px-12 py-14 shadow-[var(--shadow-md)] ${
+        className={`relative flex min-h-[420px] flex-col rounded-[14px] border border-rule bg-paper-deep px-12 py-14 max-sm:min-h-[320px] max-sm:px-5 shadow-[var(--shadow-md)] ${
           !flipped && !editing ? "cursor-pointer" : "cursor-default"
         }`}
       >
@@ -351,7 +351,7 @@ export default function FlashcardReview({
           </div>
         ) : (
           <div className="m-auto w-full text-center">
-            <div className="display mb-6 text-[64px] font-medium leading-none tracking-[-0.025em] text-ink">
+            <div className="display mb-6 text-[64px] max-sm:text-[42px] break-words font-medium leading-none tracking-[-0.025em] text-ink">
               {item.word.term}
             </div>
 
@@ -363,7 +363,7 @@ export default function FlashcardReview({
                     setSentenceRevealed(true);
                   }
                 }}
-                className={`mx-auto mb-6 max-w-[600px] font-body text-[22px] leading-[1.5] text-ink transition-[filter] duration-150 ${
+                className={`mx-auto mb-6 max-w-[600px] font-body text-[22px] max-sm:text-[19px] leading-[1.5] text-ink transition-[filter] duration-150 ${
                   flipped || sentenceRevealed
                     ? ""
                     : "cursor-pointer select-none blur-[6px]"
@@ -396,13 +396,18 @@ export default function FlashcardReview({
               </div>
             ) : (
               <div className="mono mt-12 text-[11px] uppercase tracking-[0.1em] text-ink-faint">
-                Click or press <span className="kbd">␣</span> to reveal
-                {hasSentence && (
-                  <>
-                    {" · "}
-                    <span className="kbd">t</span> for sentence
-                  </>
-                )}
+                <span className="pointer-coarse:hidden">
+                  Click or press <span className="kbd">␣</span> to reveal
+                  {hasSentence && (
+                    <>
+                      {" · "}
+                      <span className="kbd">t</span> for sentence
+                    </>
+                  )}
+                </span>
+                <span className="hidden pointer-coarse:inline">
+                  Tap to reveal
+                </span>
               </div>
             )}
           </div>
@@ -411,13 +416,13 @@ export default function FlashcardReview({
 
       {/* Rating buttons */}
       <div className="mt-6">
-        <div className="grid grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-4 gap-2.5 max-sm:gap-1.5">
           {RATINGS.map((r) => (
             <button
               key={r.rating}
               onClick={() => onRate(r.rating)}
               disabled={!flipped || editing}
-              className={`sans relative overflow-hidden rounded-lg border border-rule bg-paper-deep px-3.5 pb-3.5 pt-4 text-left text-ink transition-all duration-[120ms] ${
+              className={`sans relative overflow-hidden rounded-lg border border-rule bg-paper-deep px-3.5 pb-3.5 pt-4 max-sm:px-2.5 text-left text-ink transition-all duration-[120ms] ${
                 flipped && !editing
                   ? "cursor-pointer opacity-100"
                   : "cursor-default opacity-40"
@@ -428,13 +433,13 @@ export default function FlashcardReview({
                 style={{ background: r.color }}
               />
               <div className="flex items-baseline justify-between">
-                <div className="display text-[20px] font-medium tracking-[-0.01em] text-ink">
+                <div className="display text-[20px] max-sm:text-[17px] font-medium tracking-[-0.01em] text-ink">
                   {r.label}
                 </div>
-                <span className="kbd">{r.key}</span>
+                <span className="kbd max-sm:hidden! pointer-coarse:hidden!">{r.key}</span>
               </div>
               <div className="mono mt-1.5 text-[11px] tracking-[0.06em] text-ink-faint">
-                next ·{" "}
+                <span className="max-sm:hidden">next · </span>
                 {preview ? preview[String(r.rating)] ?? "—" : "…"}
               </div>
             </button>

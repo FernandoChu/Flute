@@ -111,11 +111,7 @@ export default function DictionarySettings() {
         {entries.map((entry, i) => (
           <div
             key={i}
-            style={{
-              display: "flex",
-              gap: 6,
-              alignItems: "center",
-            }}
+            className="flex items-center gap-1.5 max-md:flex-wrap max-md:border-b max-md:border-rule-soft max-md:pb-3"
           >
             <select
               value={entry.languageId}
@@ -135,16 +131,16 @@ export default function DictionarySettings() {
               value={entry.label}
               onChange={(e) => updateEntry(i, "label", e.target.value)}
               placeholder="Label (e.g. Van Dale)"
-              className="input"
-              style={{ width: 160, fontSize: 12, padding: "8px 10px" }}
+              className="input w-40! max-md:min-w-0 max-md:flex-1"
+              style={{ fontSize: 12, padding: "8px 10px" }}
             />
             <input
               type="text"
               value={entry.urlTemplate}
               onChange={(e) => updateEntry(i, "urlTemplate", e.target.value)}
               placeholder="https://....[FLUTE]..."
-              className="input"
-              style={{ flex: 1, fontSize: 12, padding: "8px 10px" }}
+              className="input flex-1 max-md:order-last max-md:basis-full"
+              style={{ fontSize: 12, padding: "8px 10px" }}
             />
             <button
               onClick={() => removeEntry(i)}

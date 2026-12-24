@@ -148,7 +148,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
           max={duration || 0}
           value={currentTime}
           onChange={handleSeekBar}
-          className="h-1.5 flex-1 cursor-pointer accent-accent"
+          className="h-1.5 min-w-0 flex-1 cursor-pointer accent-accent"
           title="Seek"
         />
 
@@ -163,7 +163,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
           step={0.05}
           value={volume}
           onChange={handleVolume}
-          className="h-1.5 w-16 shrink-0 cursor-pointer accent-accent"
+          className="max-sm:hidden h-1.5 w-16 shrink-0 cursor-pointer accent-accent"
           title="Volume"
         />
 
@@ -189,7 +189,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
       </div>
 
       {/* Row 2: Skip controls | Skip dropdown | Rate controls */}
-      <div className="flex items-center gap-3 mt-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-2">
         <div className="flex items-center gap-1">
           {/* Restart */}
           <button onClick={restart} className={iconBtn} title="Restart">

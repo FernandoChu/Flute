@@ -70,9 +70,9 @@ export default function VocabularyFilters({
       }}
     >
       <div
+        className="flex-[0_0_260px] max-sm:basis-full"
         style={{
           position: "relative",
-          flex: "0 0 260px",
           display: "flex",
           alignItems: "center",
         }}
@@ -117,7 +117,7 @@ export default function VocabularyFilters({
           <button
             key={chip.value}
             onClick={() => onStatusChange(chip.value)}
-            className="sans"
+            className="sans pointer-coarse:min-h-9"
             style={{
               padding: "6px 12px",
               fontSize: 12,

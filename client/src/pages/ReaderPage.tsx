@@ -197,7 +197,7 @@ function LessonSelector({
         onClick={() => {
           if (lessons.length > 1) setOpen((v) => !v);
         }}
-        className="mono"
+        className="mono tap"
         style={{
           fontSize: 10,
           letterSpacing: "0.14em",
@@ -216,11 +216,8 @@ function LessonSelector({
       </button>
       {open && (
         <div
-          className="nice-scroll"
+          className="nice-scroll absolute left-0 top-full max-sm:fixed max-sm:inset-x-4 max-sm:top-auto"
           style={{
-            position: "absolute",
-            top: "100%",
-            left: 0,
             marginTop: 6,
             minWidth: 280,
             maxHeight: 320,
@@ -862,7 +859,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
   return (
     <div
       style={{
-        minHeight: "calc(100vh - 58px)",
+        minHeight: "calc(100dvh - 58px - var(--bottom-bar))",
         position: "relative",
         zIndex: 1,
       }}
@@ -889,8 +886,8 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
       >
         {/* Breadcrumb / lesson header */}
         <div
+          className="px-12 pt-7 max-sm:px-5 max-sm:pt-5"
           style={{
-            padding: "28px 48px 0",
             maxWidth: 1100,
             width: "100%",
             margin: "0 auto",
@@ -912,6 +909,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           >
             <Link
               href="/"
+              className="tap"
               style={{ color: "var(--ink-faint)", textDecoration: "none" }}
             >
               Library
@@ -919,6 +917,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
             <span>·</span>
             <Link
               href={`/collection/${lessonData.collection.id}`}
+              className="tap"
               style={{ color: "var(--ink-faint)", textDecoration: "none" }}
             >
               {lessonData.collection.title}
@@ -940,10 +939,9 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
             }}
           >
             <h1
-              className="display"
+              className="display page-title-small"
               style={{
                 margin: 0,
-                fontSize: 40,
                 fontWeight: 500,
                 letterSpacing: "-0.02em",
                 color: "var(--ink)",
@@ -989,11 +987,11 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
         {lessonData.audioUrl && (
           <div
+            className="px-12 pt-5 max-sm:px-5"
             style={{
               maxWidth: 1100,
               width: "100%",
               margin: "0 auto",
-              padding: "20px 48px 0",
             }}
           >
             <AudioPlayer src={lessonData.audioUrl} />
@@ -1002,8 +1000,8 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
         {/* Reader body */}
         <div
+          className="px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
           style={{
-            padding: "36px 48px 120px",
             maxWidth: colMax,
             width: "100%",
             margin: "0 auto",

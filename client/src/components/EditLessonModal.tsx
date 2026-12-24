@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
+import ModalOverlay from "./ModalOverlay";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
@@ -53,22 +54,7 @@ export default function EditLessonModal({
     title !== initialTitle || textContent !== initialTextContent;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "oklch(0 0 0 / 0.4)",
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "center",
-        padding: "90px 16px 32px",
-        zIndex: 100,
-        overflowY: "auto",
-      }}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <ModalOverlay onClose={onClose}>
       <div
         style={{
           background: "var(--paper)",
@@ -78,7 +64,7 @@ export default function EditLessonModal({
           padding: 24,
           width: "100%",
           maxWidth: 560,
-          maxHeight: "calc(100vh - 120px)",
+          maxHeight: "calc(100dvh - 32px)",
           display: "flex",
           flexDirection: "column",
         }}
@@ -189,6 +175,6 @@ export default function EditLessonModal({
           </div>
         </form>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
