@@ -14,7 +14,7 @@ import {
   mapWordsToSentences,
   WordStatus,
 } from "shared";
-import { apiFetch, apiRequest } from "../lib/api";
+import { apiFetch } from "../lib/api";
 import { useToast } from "../components/Toast";
 import {
   unmarkKnown,
@@ -46,6 +46,7 @@ import {
   type SavedPlace,
 } from "../hooks/useReaderPagination";
 import { useReadingPosition } from "../hooks/useReadingPosition";
+import { useSpeech } from "../hooks/useSpeech";
 
 interface SiblingLesson {
   id: string;
@@ -580,55 +581,10 @@ export default function ReaderPage({
     );
   }, []);
 
-  const ttsAudioCache = useRef(new Map<string, string>());
-  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastPhraseRef = useRef<string | null>(null);
-  const ttsRequestRef = useRef(0);
-
-  // Stop playback and free the audio when leaving the reader
-  useEffect(() => {
-    const cache = ttsAudioCache.current;
-    return () => {
-      ttsRequestRef.current++;
-      ttsAudioRef.current?.pause();
-      for (const url of cache.values()) URL.revokeObjectURL(url);
-      cache.clear();
-    };
-  }, []);
-
-  const sourceLangCode = lesson?.data.collection.sourceLanguage?.code;
-  const playTtsText = useCallback(
-    async (text: string | null | undefined) => {
-      if (!text || !sourceLangCode) return;
-
-      const request = ++ttsRequestRef.current;
-      ttsAudioRef.current?.pause();
-      ttsAudioRef.current = null;
-
-      const cacheKey = `${sourceLangCode}|${text}`;
-      try {
-        let blobUrl = ttsAudioCache.current.get(cacheKey);
-        if (!blobUrl) {
-          const res = await apiRequest("/tts/speak", {
-            method: "POST",
-            body: JSON.stringify({ text, lang: sourceLangCode }),
-          });
-          const blob = await res.blob();
-          // Something else was played, or the reader was closed
-          if (request !== ttsRequestRef.current) return;
-          blobUrl = URL.createObjectURL(blob);
-          ttsAudioCache.current.set(cacheKey, blobUrl);
-        }
-
-        const audio = new Audio(blobUrl);
-        ttsAudioRef.current = audio;
-        await audio.play();
-      } catch (err) {
-        // Pausing before playback starts rejects play() with an AbortError
-        if (request === ttsRequestRef.current) showError(err);
-      }
-    },
-    [sourceLangCode, showError],
+  const playTtsText = useSpeech(
+    lesson?.data.collection.sourceLanguage?.code,
+    showError,
   );
 
   const handlePlayTts = useCallback(

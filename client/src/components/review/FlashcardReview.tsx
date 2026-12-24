@@ -3,6 +3,7 @@ import { WordStatus } from "shared";
 import { apiFetch, isUsageLimitError } from "../../lib/api";
 import { useToast } from "../Toast";
 import HighlightedSentence from "../common/HighlightedSentence";
+import PronounceButton from "./PronounceButton";
 
 interface ReviewItem {
   wordId: string;
@@ -14,7 +15,7 @@ interface ReviewItem {
     notes: string | null;
     contextSentence: string | null;
     contextSentenceTranslation: string | null;
-    language: { name: string };
+    language: { code: string; name: string };
   };
 }
 
@@ -355,8 +356,15 @@ export default function FlashcardReview({
           </div>
         ) : (
           <div className="m-auto w-full text-center">
-            <div className="display mb-6 text-[64px] max-sm:text-[42px] break-words font-medium leading-none tracking-[-0.025em] text-ink">
+            <div className="display mb-4 text-[64px] max-sm:text-[42px] break-words font-medium leading-none tracking-[-0.025em] text-ink">
               {item.word.term}
+            </div>
+            <div className="mb-5">
+              <PronounceButton
+                key={item.word.id}
+                term={item.word.term}
+                langCode={item.word.language.code}
+              />
             </div>
 
             {hasSentence && (

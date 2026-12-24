@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../../lib/api";
 import HighlightedSentence from "../common/HighlightedSentence";
+import PronounceButton from "./PronounceButton";
 
 interface ReviewItem {
   wordId: string;
@@ -9,7 +10,7 @@ interface ReviewItem {
     term: string;
     translation: string | null;
     contextSentence: string | null;
-    language: { name: string };
+    language: { code: string; name: string };
   };
 }
 
@@ -144,6 +145,13 @@ export default function MultipleChoiceReview({
             {item.word.term}
           </div>
         )}
+        <div className="mt-5">
+          <PronounceButton
+            key={item.word.id}
+            term={item.word.term}
+            langCode={item.word.language.code}
+          />
+        </div>
       </div>
 
       <div style={{ display: "grid", gap: 10 }}>
