@@ -7,7 +7,7 @@ import SettingsPage from "./pages/SettingsPage";
 import VocabularyPage from "./pages/VocabularyPage";
 import ReviewPage from "./pages/ReviewPage";
 import ProtectedRoute from "./components/ProtectedRoute";
-import NavBar from "./components/NavBar";
+import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
 import { useReaderSettings } from "./hooks/useReaderSettings";
 import { apiFetch } from "./lib/api";
@@ -27,8 +27,12 @@ export default function App() {
   }, [username]);
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--paper)", color: "var(--ink)" }}>
+    <div
+      className={`min-h-screen ${isLoggedIn ? "pb-[var(--bottom-bar)]" : ""}`}
+      style={{ background: "var(--paper)", color: "var(--ink)" }}
+    >
       {isLoggedIn && <NavBar />}
+      {isLoggedIn && <TabBar />}
       <Switch>
         <Route path="/login" component={LoginPage} />
         <Route path="/">

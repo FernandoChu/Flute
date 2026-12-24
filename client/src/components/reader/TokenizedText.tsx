@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useLayoutEffect } from "react";
+import { memo, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { tokenize, normalizeWord } from "shared";
 import type { Word } from "shared";
 import WordToken from "./WordToken";
@@ -13,6 +13,42 @@ interface TokenizedTextProps {
   phraseGroups?: Map<number, number[]>;
   tokenOffset?: number;
   hideTranslations?: boolean;
+}
+
+/**
+ * Give phrases their own lines if they, or their translations, don't fit on one.
+ * Move the other translations away from the edges of the text.
+ */
+function layoutTranslations(container: HTMLElement) {
+  const slots = [...container.querySelectorAll<HTMLElement>(".word-slot")];
+  const annotationOf = (slot: HTMLElement) =>
+    slot.querySelector<HTMLElement>(".word-slot-annotation");
+  for (const slot of slots) {
+    slot.classList.remove("word-slot-block");
+    annotationOf(slot)?.style.removeProperty("--shift");
+  }
+
+  const { left, right, width } = container.getBoundingClientRect();
+  const blocks = slots.filter((slot) => {
+    const style = getComputedStyle(slot);
+    const lineHeight = parseFloat(style.lineHeight) || 24;
+    const paddingTop = parseFloat(style.paddingTop);
+    return (
+      slot.clientHeight > paddingTop + lineHeight * 1.5 ||
+      (annotationOf(slot)?.offsetWidth ?? 0) > width
+    );
+  });
+  for (const slot of blocks) slot.classList.add("word-slot-block");
+
+  const shifts = slots.flatMap((slot) => {
+    const annotation = annotationOf(slot);
+    if (!annotation || slot.classList.contains("word-slot-block")) return [];
+    const rect = annotation.getBoundingClientRect();
+    const shift = Math.max(left - rect.left, Math.min(0, right - rect.right));
+    return shift ? [{ annotation, shift }] : [];
+  });
+  for (const { annotation, shift } of shifts)
+    annotation.style.setProperty("--shift", `${shift}px`);
 }
 
 function TokenizedTextInner({
@@ -156,23 +192,16 @@ function TokenizedTextInner({
     );
   }
 
-  // Mark word-slots that wrap to multiple lines as full-width
   useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const slots = el.querySelectorAll<HTMLElement>(".word-slot");
-    for (const slot of slots) slot.classList.remove("word-slot-block");
-    const multiline: HTMLElement[] = [];
-    for (const slot of slots) {
-      const style = getComputedStyle(slot);
-      const lineHeight = parseFloat(style.lineHeight) || 24;
-      const paddingTop = parseFloat(style.paddingTop);
-      if (slot.clientHeight > paddingTop + lineHeight * 1.5) {
-        multiline.push(slot);
-      }
-    }
-    for (const slot of multiline) slot.classList.add("word-slot-block");
+    if (containerRef.current) layoutTranslations(containerRef.current);
   });
+  useEffect(() => {
+    const onResize = () => {
+      if (containerRef.current) layoutTranslations(containerRef.current);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   return (
     <div ref={containerRef} className="whitespace-pre-wrap">

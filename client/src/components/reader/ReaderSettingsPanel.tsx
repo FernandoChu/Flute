@@ -14,6 +14,9 @@ interface Props {
   isGenerating: boolean;
   generateError: Error | null;
   onGenerateAudio: () => void;
+  translationsShown: boolean;
+  onToggleTranslations: () => void;
+  onClearTranslations: () => void;
 }
 
 interface SegOpt<T extends string> {
@@ -76,6 +79,9 @@ export default function ReaderSettingsPanel({
   isGenerating,
   generateError,
   onGenerateAudio,
+  translationsShown,
+  onToggleTranslations,
+  onClearTranslations,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [showAudioConfirm, setShowAudioConfirm] = useState(false);
@@ -84,15 +90,15 @@ export default function ReaderSettingsPanel({
 
   useEffect(() => {
     if (!open) return;
-    const handleClick = (e: MouseEvent) => {
+    const handleClick = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("pointerdown", handleClick);
+    return () => document.removeEventListener("pointerdown", handleClick);
   }, [open]);
 
   return (
-    <div ref={ref} className="fixed bottom-5 right-5 z-[60]">
+    <div ref={ref} className="fixed bottom-[calc(var(--bottom-bar)+20px)] right-5 max-sm:right-3 z-[60]">
       {!open && (
         <button
           onClick={() => setOpen(true)}
@@ -121,6 +127,23 @@ export default function ReaderSettingsPanel({
           <div
             className="nice-scroll max-h-[70vh] overflow-y-auto px-4 py-3.5"
           >
+            <Group label="Translations">
+              <div className="flex gap-2">
+                <button
+                  onClick={onToggleTranslations}
+                  className="btn sans flex-1 px-2.5 py-2 text-[12px]"
+                >
+                  {translationsShown ? "Hide" : "Show"}
+                </button>
+                <button
+                  onClick={onClearTranslations}
+                  className="btn sans flex-1 px-2.5 py-2 text-[12px]"
+                >
+                  Clear
+                </button>
+              </div>
+            </Group>
+
             <Group label="Theme">
               <Segmented<Theme>
                 options={[

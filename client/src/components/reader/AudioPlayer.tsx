@@ -105,7 +105,7 @@ export default function AudioPlayer({ src }: AudioPlayerProps) {
       ref={playerRef}
       className={
         pinned
-          ? "fixed bottom-0 left-0 right-0 z-50 border-t border-rule bg-paper-deep px-4 py-3 shadow-[var(--shadow-lg)]"
+          ? "fixed bottom-[var(--bottom-bar)] left-0 right-0 z-50 border-t border-rule bg-paper-deep px-4 py-3 shadow-[var(--shadow-lg)]"
           : "mb-4 rounded-[10px] border border-rule bg-paper-deep px-4 py-3"
       }
     >

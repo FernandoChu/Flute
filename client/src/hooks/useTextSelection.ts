@@ -14,22 +14,40 @@ function getTokenElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
-function tokenIdxFromEvent(e: MouseEvent): number | null {
-  const el = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-token-idx]",
-  );
+function tokenIdxOf(target: Element | null): number | null {
+  const el = target?.closest<HTMLElement>("[data-token-idx]");
   if (!el) return null;
   return Number(el.dataset.tokenIdx);
 }
 
+function tokenIdxFromEvent(e: MouseEvent): number | null {
+  return tokenIdxOf(e.target as Element);
+}
+
+/** How long to hold a finger still before it selects text instead of scrolling */
+const HOLD_MS = 400;
+/** How far a finger can move and still count as held still */
+const HOLD_SLOP_PX = 10;
+
 export function useTextSelection(
   textContainerRef: React.RefObject<HTMLDivElement | null>,
   onClearWordPopup: () => void,
+  /** A word was held with a finger, without dragging to another one */
+  onHoldWord: (element: HTMLElement) => void,
 ) {
   const [phrasePopup, setPhrasePopup] = useState<PhraseSelection | null>(null);
   const hoveredTokenIdxRef = useRef<number>(-1);
   const dragStartIdx = useRef<number | null>(null);
   const isDragging = useRef(false);
+  const hold = useRef<{
+    startIdx: number | null;
+    x: number;
+    y: number;
+    timer: number;
+    /** Held for long enough, so moving selects text */
+    selecting: boolean;
+    dragged: boolean;
+  } | null>(null);
 
   const TRAILING_PUNCT = /^[.?!…。！？]+$/;
 
@@ -75,48 +93,46 @@ export function useTextSelection(
     setPhrasePopup(null);
   }, [clearHighlight]);
 
-  useEffect(() => {
-    const container = textContainerRef.current;
-    if (!container) return;
+  function finalizeSelection(container: HTMLElement) {
+    const highlighted = getTokenElements(container).filter((el) =>
+      el.classList.contains("phrase-selected"),
+    );
+    const wordTokens = highlighted.filter((el) => el.hasAttribute("data-word-token"));
+    if (wordTokens.length < 2) {
+      clearHighlightFrom(container);
+      return;
+    }
 
-    function finalizeSelection() {
-      const highlighted = getTokenElements(container!).filter((el) =>
-        el.classList.contains("phrase-selected"),
-      );
-      if (highlighted.length < 2) {
-        clearHighlightFrom(container!);
-        return;
-      }
-
-      const wordTokens = highlighted.filter((el) => el.hasAttribute("data-word-token"));
-      if (wordTokens.length < 2) {
-        clearHighlightFrom(container!);
-        return;
-      }
-
-      const phrase = highlighted.map((el) => el.textContent ?? "").join("");
-      const trimmed = phrase.trim();
-      if (!trimmed) {
-        clearHighlightFrom(container!);
-        return;
-      }
-
-      const first = highlighted[0].getBoundingClientRect();
-      const last = highlighted[highlighted.length - 1].getBoundingClientRect();
-      const rect = new DOMRect(
+    const first = highlighted[0].getBoundingClientRect();
+    const last = highlighted[highlighted.length - 1].getBoundingClientRect();
+    onClearWordPopup();
+    setPhrasePopup({
+      phrase: highlighted.map((el) => el.textContent ?? "").join("").trim(),
+      rect: new DOMRect(
         first.left,
         first.top,
         last.right - first.left,
         last.bottom - first.top,
-      );
+      ),
+      anchorWordIdx: Number(wordTokens[0].dataset.tokenIdx),
+      wordTokenIndices: wordTokens.map((el) => Number(el.dataset.tokenIdx)),
+      allTokenIndices: highlighted.map((el) => Number(el.dataset.tokenIdx)),
+    });
+  }
 
-      const anchorWordIdx = Number(wordTokens[0].dataset.tokenIdx);
-      const wordTokenIndices = wordTokens.map((el) => Number(el.dataset.tokenIdx));
-      const allTokenIndices = highlighted.map((el) => Number(el.dataset.tokenIdx));
+  /** Select a phrase, given the positions of its first and last word */
+  function selectPhrase(startIdx: number, endIdx: number) {
+    const container = textContainerRef.current;
+    if (!container) return;
+    applyHighlight(container, startIdx, endIdx);
+    finalizeSelection(container);
+  }
 
-      onClearWordPopup();
-      setPhrasePopup({ phrase: trimmed, rect, anchorWordIdx, wordTokenIndices, allTokenIndices });
-    }
+  useEffect(() => () => window.clearTimeout(hold.current?.timer), []);
+
+  useEffect(() => {
+    const container = textContainerRef.current;
+    if (!container) return;
 
     function onMouseDown(e: MouseEvent) {
       if (e.button !== 0) return; // Only handle left-click
@@ -148,7 +164,7 @@ export function useTextSelection(
 
     function onMouseUp(_e: MouseEvent) {
       if (isDragging.current) {
-        finalizeSelection();
+        finalizeSelection(container!);
       }
       dragStartIdx.current = null;
       isDragging.current = false;
@@ -159,11 +175,85 @@ export function useTextSelection(
       if (idx !== null) hoveredTokenIdxRef.current = idx;
     }
 
+    // Fingers: a tap clicks and a swipe scrolls, as usual. Holding a word and
+    // then dragging selects a phrase.
+    function cancelHold() {
+      window.clearTimeout(hold.current?.timer);
+      if (hold.current?.selecting) clearHighlightFrom(container!);
+      hold.current = null;
+    }
+
+    function onTouchStart(e: TouchEvent) {
+      cancelHold();
+      if (e.touches.length !== 1) return; // Zooming in
+      const { clientX, clientY } = e.touches[0];
+      const startIdx = tokenIdxOf(e.target as Element);
+      hold.current = {
+        startIdx,
+        x: clientX,
+        y: clientY,
+        timer: window.setTimeout(() => {
+          if (!hold.current || startIdx === null) return;
+          hold.current.selecting = true;
+          applyHighlight(container!, startIdx, startIdx);
+          navigator.vibrate?.(10);
+        }, HOLD_MS),
+        selecting: false,
+        dragged: false,
+      };
+    }
+
+    function onTouchMove(e: TouchEvent) {
+      const h = hold.current;
+      if (!h) return;
+      const { clientX, clientY } = e.touches[0];
+      if (!h.selecting) {
+        if (Math.hypot(clientX - h.x, clientY - h.y) > HOLD_SLOP_PX) cancelHold();
+        return;
+      }
+      e.preventDefault(); // Don't scroll
+      const idx = tokenIdxOf(document.elementFromPoint(clientX, clientY));
+      if (idx === null) return;
+      if (idx !== h.startIdx) h.dragged = true;
+      if (h.dragged) applyHighlight(container!, h.startIdx!, idx);
+    }
+
+    function onTouchEnd(e: TouchEvent) {
+      const h = hold.current;
+      if (!h) return;
+      window.clearTimeout(h.timer);
+      hold.current = null;
+      if (h.selecting) {
+        e.preventDefault(); // Don't click as well
+        if (h.dragged) {
+          finalizeSelection(container!);
+          return;
+        }
+        clearHighlightFrom(container!);
+        const word = container!.querySelector<HTMLElement>(
+          `[data-word-token][data-token-idx="${h.startIdx}"]`,
+        );
+        if (word) onHoldWord(word);
+      } else if (h.startIdx === null && !(e.target as Element).closest(".word-slot")) {
+        // iPhones don't send mouse events for taps next to the text
+        onClearWordPopup();
+        setPhrasePopup(null);
+      }
+    }
+
+    container.addEventListener("touchstart", onTouchStart, { passive: true });
+    container.addEventListener("touchmove", onTouchMove, { passive: false });
+    container.addEventListener("touchend", onTouchEnd);
+    container.addEventListener("touchcancel", cancelHold);
     container.addEventListener("mousedown", onMouseDown);
     container.addEventListener("mouseover", onMouseOver);
     document.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseup", onMouseUp);
     return () => {
+      container.removeEventListener("touchstart", onTouchStart);
+      container.removeEventListener("touchmove", onTouchMove);
+      container.removeEventListener("touchend", onTouchEnd);
+      container.removeEventListener("touchcancel", cancelHold);
       container.removeEventListener("mousedown", onMouseDown);
       container.removeEventListener("mouseover", onMouseOver);
       document.removeEventListener("mousemove", onMouseMove);
@@ -171,5 +261,5 @@ export function useTextSelection(
     };
   });
 
-  return { phrasePopup, closePhrasePopup, hoveredTokenIdxRef };
+  return { phrasePopup, closePhrasePopup, selectPhrase, hoveredTokenIdxRef };
 }

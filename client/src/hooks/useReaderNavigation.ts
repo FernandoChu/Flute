@@ -97,6 +97,25 @@ function extractParagraph(container: HTMLElement, anchorIdx: number): string {
     .trim();
 }
 
+/** The words of the sentence that a word is in, within its paragraph. */
+export function getSentenceWords(
+  container: HTMLElement,
+  anchorIdx: number,
+): HTMLElement[] {
+  let words: HTMLElement[] = [];
+  let found = false;
+  for (const el of getTokenElements(container)) {
+    if (el.hasAttribute("data-word-token")) {
+      words.push(el);
+      if (Number(el.dataset.tokenIdx) === anchorIdx) found = true;
+    } else if (isSentenceBoundary(el) || isParagraphBoundary(el)) {
+      if (found) return words;
+      words = [];
+    }
+  }
+  return found ? words : [];
+}
+
 /** The first word of each sentence on the page. */
 function getSentenceStarts(container: HTMLElement): HTMLElement[] {
   const starts: HTMLElement[] = [];

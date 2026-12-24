@@ -1,4 +1,4 @@
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "./Toast";
 
@@ -60,10 +60,30 @@ function FluteMark({ size = 26 }: { size?: number }) {
 }
 
 const NAV = [
-  { key: "library", label: "Library", href: "/" },
-  { key: "vocabulary", label: "Vocabulary", href: "/vocabulary" },
-  { key: "review", label: "Review", href: "/review" },
-  { key: "settings", label: "Settings", href: "/settings" },
+  {
+    key: "library",
+    label: "Library",
+    href: "/",
+    icon: "M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zm0 0V19",
+  },
+  {
+    key: "vocabulary",
+    label: "Vocabulary",
+    href: "/vocabulary",
+    icon: "M4 6h16M4 12h16M4 18h10",
+  },
+  {
+    key: "review",
+    label: "Review",
+    href: "/review",
+    icon: "M8 4h10a2 2 0 0 1 2 2v10M6 8h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z",
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    href: "/settings",
+    icon: "M4 8h9m4 0h3M4 16h3m4 0h9M15 6v4M9 14v4",
+  },
 ];
 
 function isActivePath(pathname: string, href: string, key: string): boolean {
@@ -76,13 +96,50 @@ function isActivePath(pathname: string, href: string, key: string): boolean {
   return pathname.startsWith(href);
 }
 
+/** Navigation for phones, at the bottom of the screen */
+export function TabBar() {
+  const [location] = useLocation();
+  return (
+    <nav className="tab-bar fixed inset-x-0 bottom-0 z-40 flex h-[var(--bottom-bar)] border-t border-rule bg-paper-deep pb-[env(safe-area-inset-bottom)] sm:hidden">
+      {NAV.map((n) => {
+        const active = isActivePath(location, n.href, n.key);
+        return (
+          <Link
+            key={n.key}
+            href={n.href}
+            aria-current={active ? "page" : undefined}
+            className={`sans flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] no-underline ${
+              active ? "font-semibold text-accent" : "text-ink-soft"
+            }`}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d={n.icon} />
+            </svg>
+            {n.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 export default function NavBar() {
   const { username, logout } = useAuth();
   const { toast } = useToast();
   const [location, navigate] = useLocation();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
+    <header className="hidden sm:block sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
       <div className="mx-auto flex h-[58px] max-w-[1400px] items-center gap-7 px-8">
         <button
           onClick={() => navigate("/")}

@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { WordStatus } from "shared";
 import type { Word } from "shared";
 import type { WordChanges } from "../../hooks/useWordStatuses";
+import PlayIcon from "./PlayIcon";
+import StatusButtons from "./StatusButtons";
 
 interface DictionaryLink {
   label: string;
@@ -18,16 +20,6 @@ interface WordPopupProps {
   onClose: () => void;
   onPlay?: () => void;
 }
-
-const STATUS_BUTTONS: { key: number; short: string; hue: string }[] = [
-  { key: WordStatus.New, short: "N", hue: "var(--st-new)" },
-  { key: WordStatus.Learning1, short: "1", hue: "var(--st-l1)" },
-  { key: WordStatus.Learning2, short: "2", hue: "var(--st-l2)" },
-  { key: WordStatus.Learning3, short: "3", hue: "var(--st-l3)" },
-  { key: WordStatus.Learning4, short: "4", hue: "var(--st-l4)" },
-  { key: WordStatus.Known, short: "K", hue: "var(--st-known)" },
-  { key: WordStatus.Ignored, short: "×", hue: "var(--st-ignored)" },
-];
 
 export default function WordPopup({
   term,
@@ -87,7 +79,7 @@ export default function WordPopup({
   }, [anchorEl]);
 
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
+    function handleClickOutside(e: PointerEvent) {
       if (
         popupRef.current &&
         !popupRef.current.contains(e.target as Node) &&
@@ -99,10 +91,10 @@ export default function WordPopup({
     function handleEscape(e: KeyboardEvent) {
       if (e.key === "Escape") closeRef.current();
     }
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("pointerdown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("pointerdown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
     };
   }, [anchorEl]);
@@ -133,7 +125,7 @@ export default function WordPopup({
   return createPortal(
     <div
       ref={popupRef}
-      className="absolute z-50 w-[360px] overflow-hidden rounded-lg border border-rule bg-paper-deep shadow-[var(--shadow-lg)]"
+      className="sheet absolute z-[80] w-[360px] overflow-hidden rounded-lg border border-rule bg-paper-deep shadow-[var(--shadow-lg)]"
       style={{
         top: position?.top ?? 0,
         left: position?.left ?? 0,
@@ -152,40 +144,15 @@ export default function WordPopup({
                 onClick={() => onPlay()}
                 title="Play pronunciation"
                 aria-label="Play pronunciation"
-                className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-rule bg-paper p-0 text-ink"
+                className="inline-flex h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-rule bg-paper p-0 text-ink"
               >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  aria-hidden
-                >
-                  <path
-                    d="M3 6 H5 L9 3 V13 L5 10 H3 Z"
-                    fill="currentColor"
-                  />
-                  <path
-                    d="M11 6 Q12.5 8 11 10"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                  <path
-                    d="M12.5 4.5 Q15 8 12.5 11.5"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
-                    fill="none"
-                  />
-                </svg>
+                <PlayIcon />
               </button>
             )}
           </div>
           <button
             onClick={() => closeRef.current()}
-            className="btn btn-ghost px-2 py-1 text-[18px] leading-none text-ink-faint"
+            className="btn btn-ghost px-2 py-1 pointer-coarse:h-10 pointer-coarse:w-10 text-[18px] leading-none text-ink-faint"
             aria-label="Close"
           >
             ×
@@ -214,35 +181,13 @@ export default function WordPopup({
       <div className="px-4 py-3">
         <div className="mono mb-2 flex justify-between text-[10px] uppercase tracking-[0.1em] text-ink-faint">
           <span>Status</span>
-          <span className="text-ink-faint">1–6</span>
+          <span className="text-ink-faint pointer-coarse:hidden">1–6</span>
         </div>
-        <div className="flex gap-1">
-          {STATUS_BUTTONS.map((st) => {
-            const active = st.key === currentStatus;
-            return (
-              <button
-                key={st.key}
-                onClick={() => handleStatusChange(st.key)}
-                disabled={saving}
-                className={`sans inline-flex flex-1 items-center justify-center gap-1 rounded-[5px] border py-2 text-[12px] font-medium transition-all duration-100 ${
-                  active
-                    ? "border-ink bg-ink text-paper"
-                    : "border-rule bg-paper text-ink-soft"
-                } ${saving ? "cursor-default opacity-60" : "cursor-pointer"}`}
-                title={`Status ${st.short}`}
-              >
-                <span
-                  className="inline-block h-1.5 w-1.5 rounded-full"
-                  style={{
-                    background: st.hue,
-                    opacity: st.key === WordStatus.Known ? 0 : 1,
-                  }}
-                />
-                {st.short}
-              </button>
-            );
-          })}
-        </div>
+        <StatusButtons
+          status={currentStatus}
+          onChange={handleStatusChange}
+          disabled={saving}
+        />
       </div>
 
       {/* Notes */}

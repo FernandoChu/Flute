@@ -11,9 +11,14 @@ import { apiFetch, apiRequest } from "../lib/api";
 import { useToast } from "../components/Toast";
 import { useWordStatuses, type WordChanges } from "../hooks/useWordStatuses";
 import { useTextSelection } from "../hooks/useTextSelection";
-import { useReaderNavigation } from "../hooks/useReaderNavigation";
+import {
+  getSentenceWords,
+  useReaderNavigation,
+} from "../hooks/useReaderNavigation";
+import { isTouch, useIsTouch } from "../lib/touch";
 import TokenizedText from "../components/reader/TokenizedText";
 import WordPopup from "../components/reader/WordPopup";
+import SelectionBar from "../components/reader/SelectionBar";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReaderSettingsPanel from "../components/reader/ReaderSettingsPanel";
 import EditLessonModal from "../components/EditLessonModal";
@@ -179,11 +184,11 @@ function LessonSelector({
 
   useEffect(() => {
     if (!open) return;
-    const handleClick = (e: MouseEvent) => {
+    const handleClick = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("pointerdown", handleClick);
+    return () => document.removeEventListener("pointerdown", handleClick);
   }, [open]);
 
   return (
@@ -299,6 +304,12 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     term: string;
     element: HTMLElement;
   } | null>(null);
+  // The last phrase that was selected
+  const [phraseTarget, setPhraseTarget] = useState<{
+    phrase: string;
+    anchorIdx: number;
+  } | null>(null);
+  const showBar = useIsTouch();
   const textContainerRef = useRef<HTMLDivElement>(null);
 
   const [, navigate] = useLocation();
@@ -459,13 +470,16 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     [],
   );
 
-  const { phrasePopup, closePhrasePopup, hoveredTokenIdxRef } = useTextSelection(
-    textContainerRef,
-    () => {
-      setPopup(null);
-      setWordPopupTarget(null);
-    },
-  );
+  const { phrasePopup, closePhrasePopup, selectPhrase, hoveredTokenIdxRef } =
+    useTextSelection(
+      textContainerRef,
+      () => {
+        setPopup(null);
+        setWordPopupTarget(null);
+        setPhraseTarget(null);
+      },
+      (element) => openDetails(element),
+    );
 
   const handleExpandPopup = useCallback(() => {
     if (!popup) return;
@@ -488,6 +502,12 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     // So that clicking the same word translates it again
     setPopup(null);
   }, []);
+
+  useEffect(() => {
+    setPopup(null);
+    setWordPopupTarget(null);
+    setPhraseTarget(null);
+  }, [currentPage]);
 
   // Translations are stored by position, which these change
   useEffect(() => {
@@ -613,17 +633,30 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     onPlayTts: handlePlayTts,
   });
 
+  function openDetails(element: HTMLElement) {
+    const term = element.dataset.wordText ?? element.textContent ?? "";
+    syncSelectedIdx(element);
+    closePhrasePopup();
+    setPopup({ term, element });
+    setWordPopupTarget({ term, element });
+  }
+
   const persistedTranslationsRef = useRef(persistedTranslations);
   persistedTranslationsRef.current = persistedTranslations;
+  const phraseGroupsRef = useRef(phraseGroups);
+  phraseGroupsRef.current = phraseGroups;
 
   useEffect(() => {
     // A saved word may already have a translation, so wait for them to load
     if (!popup || !lesson?.data || !wordsLoaded) return;
     const idx = Number(popup.element.dataset.tokenIdx);
-    if (persistedTranslationsRef.current.has(idx)) return;
+    // A phrase's translation is stored at its first word. Keep it there.
+    const startsPhrase = phraseGroupsRef.current.has(idx);
+    if (persistedTranslationsRef.current.has(idx) && !startsPhrase) return;
 
     const { term } = popup;
     const saved = getWord(term)?.translation;
+    if (saved && startsPhrase) return;
     if (saved) {
       setPersistedTranslations((prev) => new Map(prev).set(idx, saved));
       return;
@@ -637,14 +670,15 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     // even if another word was selected since, or the placeholder would stay.
     const resolvePlaceholder = (translation: string | null) =>
       setPersistedTranslations((prev) => {
-        if (prev.get(idx) !== PENDING) return prev;
+        if (startsPhrase || prev.get(idx) !== PENDING) return prev;
         const next = new Map(prev);
         if (translation) next.set(idx, translation);
         else next.delete(idx);
         return next;
       });
 
-    setPersistedTranslations((prev) => new Map(prev).set(idx, PENDING));
+    if (!startsPhrase)
+      setPersistedTranslations((prev) => new Map(prev).set(idx, PENDING));
     apiFetch<{ data: { translation: string } }>("/translate/word", {
       method: "POST",
       body: JSON.stringify({ term, sourceLang, targetLang }),
@@ -666,16 +700,17 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     if (!container) return;
 
     function handleContextMenu(e: MouseEvent) {
+      // Holding a finger is handled by useTextSelection
+      if (isTouch()) {
+        e.preventDefault();
+        return;
+      }
       const el = (e.target as HTMLElement).closest<HTMLElement>(
         "[data-word-token]",
       );
       if (!el) return;
       e.preventDefault();
-      const term = el.dataset.wordText ?? el.textContent ?? "";
-      syncSelectedIdx(el);
-      closePhrasePopup();
-      setPopup({ term, element: el });
-      setWordPopupTarget({ term, element: el });
+      openDetails(el);
     }
 
     container.addEventListener("contextmenu", handleContextMenu);
@@ -691,6 +726,7 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
     const { anchorWordIdx, allTokenIndices, phrase } = phrasePopup;
     lastPhraseRef.current = phrase;
+    setPhraseTarget({ phrase, anchorIdx: anchorWordIdx });
     const sourceLang = lesson.data.collection.sourceLanguage?.code;
     const targetLang = lesson.data.collection.targetLanguage?.code;
 
@@ -802,6 +838,16 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     ? getWord(wordPopupTarget.term)
     : undefined;
 
+  const popupIdx = Number(popup?.element.dataset.tokenIdx);
+  const findWord = (idx: number) =>
+    textContainerRef.current?.querySelector<HTMLElement>(
+      `[data-word-token][data-token-idx="${idx}"]`,
+    );
+  const sentence =
+    showBar && popup && textContainerRef.current
+      ? getSentenceWords(textContainerRef.current, popupIdx)
+      : [];
+
   const lessons = lessonData.collection.lessons;
   const currentIdx = lessons.findIndex((l) => l.id === lessonId);
   const prevLesson = currentIdx > 0 ? lessons[currentIdx - 1] : null;
@@ -829,6 +875,9 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
         isGenerating={generateTts.isPending}
         generateError={generateTts.isError ? (generateTts.error as Error) : null}
         onGenerateAudio={() => generateTts.mutate()}
+        translationsShown={showTranslations}
+        onToggleTranslations={handleToggleTranslations}
+        onClearTranslations={handleClearTranslations}
       />
 
       <div
@@ -967,12 +1016,11 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
         >
           <div
             ref={textContainerRef}
-            className={currentPage === 0 ? "dropcap" : ""}
+            className={`reader-text ${currentPage === 0 ? "dropcap" : ""}`}
             style={{
               textAlign: readerSettings.textAlign,
               hyphens: "auto",
               WebkitHyphens: "auto",
-              userSelect: "text",
             }}
           >
             <TokenizedText
@@ -1075,6 +1123,48 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           onClose={() => setShowEditModal(false)}
         />
       )}
+
+      {showBar && popup && !wordPopupTarget && (
+        <SelectionBar
+          key={popupIdx}
+          text={popup.term}
+          translation={
+            getWord(popup.term)?.translation ??
+            (phraseGroups.has(popupIdx)
+              ? undefined
+              : persistedTranslations.get(popupIdx))
+          }
+          getElement={() => findWord(popupIdx)}
+          onPlay={() => playTtsText(popup.term)}
+          onClose={() => setPopup(null)}
+          status={getWord(popup.term)?.status}
+          onSetStatus={(status) => handleSetStatus(popup.term, status)}
+          onDetails={handleExpandPopup}
+          onTranslateSentence={
+            sentence.length > 1
+              ? () =>
+                  selectPhrase(
+                    Number(sentence[0].dataset.tokenIdx),
+                    Number(sentence[sentence.length - 1].dataset.tokenIdx),
+                  )
+              : undefined
+          }
+        />
+      )}
+
+      {showBar &&
+        !popup &&
+        phraseTarget &&
+        persistedTranslations.has(phraseTarget.anchorIdx) && (
+          <SelectionBar
+            key={`phrase-${phraseTarget.anchorIdx}`}
+            text={phraseTarget.phrase}
+            getElement={() => findWord(phraseTarget.anchorIdx)}
+            onPlay={() => playTtsText(phraseTarget.phrase)}
+            onClose={() => setPhraseTarget(null)}
+            onRemove={() => handleRemoveTranslation(phraseTarget.anchorIdx)}
+          />
+        )}
 
       {wordPopupTarget && (
         <WordPopup
