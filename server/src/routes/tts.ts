@@ -4,7 +4,9 @@ import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { requireAuth } from "../middleware/auth.js";
 import { ttsRateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../db.js";
+import { and, eq } from "drizzle-orm";
+import { db } from "../db.js";
+import { apiKeys, collections, languages, lessons, users } from "../schema.js";
 import { decrypt } from "../services/encryption.js";
 import { getTtsProvider } from "../services/tts/factory.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
@@ -46,10 +48,12 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
 }
 
 /** Resolve the user's decrypted TTS API key, or send 400 and return null. */
-async function resolveApiKey(userId: string, res: Response): Promise<string | null> {
-  const keyRecord = await prisma.apiKey.findUnique({
-    where: { userId_provider: { userId, provider: "google-tts" } },
-  });
+function resolveApiKey(userId: string, res: Response): string | null {
+  const keyRecord = db
+    .select({ apiKeyEncrypted: apiKeys.apiKeyEncrypted })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.userId, userId), eq(apiKeys.provider, "google-tts")))
+    .get();
   if (!keyRecord) {
     res.status(400).json({
       error: { message: "No TTS API key configured. Add one in Settings." },
@@ -57,6 +61,12 @@ async function resolveApiKey(userId: string, res: Response): Promise<string | nu
     return null;
   }
   return decrypt(keyRecord.apiKeyEncrypted);
+}
+
+const ttsColumns = { ttsModel: users.ttsModel, ttsVoice: users.ttsVoice };
+
+function getTtsSettings(userId: string) {
+  return db.select(ttsColumns).from(users).where(eq(users.id, userId)).get()!;
 }
 
 // GET /api/tts/models — list available TTS models
@@ -78,7 +88,7 @@ router.get(
         return;
       }
 
-      const apiKey = await resolveApiKey(req.user.id, res);
+      const apiKey = resolveApiKey(req.user.id, res);
       if (!apiKey) return;
 
       const provider = new GoogleTtsProvider(apiKey);
@@ -96,11 +106,7 @@ router.get(
   "/settings",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = await prisma.user.findUnique({
-        where: { id: req.user.id },
-        select: { ttsModel: true, ttsVoice: true },
-      });
-      res.json({ data: { ttsModel: user?.ttsModel ?? null, ttsVoice: user?.ttsVoice ?? null } });
+      res.json({ data: getTtsSettings(req.user.id) });
     } catch (err) {
       next(err);
     }
@@ -113,14 +119,13 @@ router.put(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { ttsModel, ttsVoice } = req.body;
-      const user = await prisma.user.update({
-        where: { id: req.user.id },
-        data: {
-          ttsModel: ttsModel ?? null,
-          ttsVoice: ttsVoice ?? null,
-        },
-      });
-      res.json({ data: { ttsModel: user.ttsModel, ttsVoice: user.ttsVoice } });
+      const saved = db
+        .update(users)
+        .set({ ttsModel: ttsModel ?? null, ttsVoice: ttsVoice ?? null })
+        .where(eq(users.id, req.user.id))
+        .returning(ttsColumns)
+        .get();
+      res.json({ data: saved });
     } catch (err) {
       next(err);
     }
@@ -133,39 +138,25 @@ router.post(
   ttsRateLimit,
   async (req: Request<{ lessonId: string }>, res: Response, next: NextFunction) => {
     try {
-      await assertOwnership(req.user.id, "lesson", req.params.lessonId);
+      assertOwnership(req.user.id, "lesson", req.params.lessonId);
 
-      const apiKey = await resolveApiKey(req.user.id, res);
+      const apiKey = resolveApiKey(req.user.id, res);
       if (!apiKey) return;
 
       // Fetch lesson with language info
-      const lesson = await prisma.lesson.findUnique({
-        where: { id: req.params.lessonId },
-        include: {
-          collection: {
-            include: { sourceLanguage: true },
-          },
-        },
-      });
-
-      if (!lesson) {
-        res.status(404).json({ error: { message: "Lesson not found" } });
-        return;
-      }
-
-      const languageCode = lesson.collection.sourceLanguage?.code;
-      if (!languageCode) {
-        res.status(400).json({
-          error: { message: "Lesson's collection has no source language configured" },
-        });
-        return;
-      }
+      const { lesson, languageCode } = db
+        .select({
+          lesson: { id: lessons.id, textContent: lessons.textContent },
+          languageCode: languages.code,
+        })
+        .from(lessons)
+        .innerJoin(collections, eq(collections.id, lessons.collectionId))
+        .innerJoin(languages, eq(languages.id, collections.sourceLanguageId))
+        .where(eq(lessons.id, req.params.lessonId))
+        .get()!;
 
       // Get user's TTS preferences
-      const user = await prisma.user.findUnique({
-        where: { id: req.user.id },
-        select: { ttsVoice: true },
-      });
+      const { ttsVoice } = getTtsSettings(req.user.id);
 
       const provider = getTtsProvider("google-tts", apiKey);
       const result = await withUsageLimit(
@@ -174,7 +165,7 @@ router.post(
         lesson.textContent,
         () =>
           provider.synthesize(lesson.textContent, languageCode, {
-            voice: voiceForLanguage(user?.ttsVoice, languageCode),
+            voice: voiceForLanguage(ttsVoice, languageCode),
           }),
       );
 
@@ -185,10 +176,7 @@ router.post(
 
       // Update lesson with audio URL
       const audioUrl = lessonAudioUrl(req.user.id, lesson.id, "audio.mp3");
-      await prisma.lesson.update({
-        where: { id: lesson.id },
-        data: { audioUrl },
-      });
+      db.update(lessons).set({ audioUrl }).where(eq(lessons.id, lesson.id)).run();
       // Drop an uploaded file with another extension
       await removeLessonAudio(req.user.id, lesson.id, "audio.mp3");
 
@@ -211,15 +199,12 @@ router.post(
         return;
       }
 
-      const apiKey = await resolveApiKey(req.user.id, res);
+      const apiKey = resolveApiKey(req.user.id, res);
       if (!apiKey) return;
 
       // Get user's TTS voice preference
-      const user = await prisma.user.findUnique({
-        where: { id: req.user.id },
-        select: { ttsVoice: true },
-      });
-      const voice = voiceForLanguage(user?.ttsVoice, lang);
+      const { ttsVoice } = getTtsSettings(req.user.id);
+      const voice = voiceForLanguage(ttsVoice, lang);
 
       // Build a cache key from text + lang + voice
       const hash = createHash("sha256")

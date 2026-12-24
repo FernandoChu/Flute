@@ -1,7 +1,9 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../db.js";
+import { and, eq } from "drizzle-orm";
+import { db } from "../db.js";
+import { translationCache } from "../schema.js";
 import { getUserProvider } from "../services/translation/user-provider.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
 
@@ -24,20 +26,25 @@ router.post(
       }
 
       // Check cache first
-      const cached = await prisma.translationCache.findFirst({
-        where: {
-          sourceLang,
-          targetLang,
-          term: term.toLowerCase(),
-        },
-      });
+      const cached = db
+        .select({ translation: translationCache.translation })
+        .from(translationCache)
+        .where(
+          and(
+            eq(translationCache.sourceLang, sourceLang),
+            eq(translationCache.targetLang, targetLang),
+            eq(translationCache.term, term.toLowerCase()),
+          ),
+        )
+        .limit(1)
+        .get();
 
       if (cached) {
         res.json({ data: { translation: cached.translation, cached: true } });
         return;
       }
 
-      const translationProvider = await getUserProvider(req.user.id, preferredProvider);
+      const translationProvider = getUserProvider(req.user.id, preferredProvider);
       if (!translationProvider) {
         res.status(400).json({
           error: { message: "No translation API key configured. Add one in Settings." },
@@ -54,26 +61,24 @@ router.post(
 
       // Cache the result
       if (result.translation) {
-        await prisma.translationCache.upsert({
-          where: {
-            sourceLang_targetLang_term_provider: {
-              sourceLang,
-              targetLang,
-              term: term.toLowerCase(),
-              provider: translationProvider.name,
-            },
-          },
-          create: {
+        db.insert(translationCache)
+          .values({
             sourceLang,
             targetLang,
             term: term.toLowerCase(),
             provider: translationProvider.name,
             translation: result.translation,
-          },
-          update: {
-            translation: result.translation,
-          },
-        });
+          })
+          .onConflictDoUpdate({
+            target: [
+              translationCache.sourceLang,
+              translationCache.targetLang,
+              translationCache.term,
+              translationCache.provider,
+            ],
+            set: { translation: result.translation },
+          })
+          .run();
       }
 
       res.json({ data: { translation: result.translation, cached: false } });
@@ -103,7 +108,7 @@ router.post(
         return;
       }
 
-      const translationProvider = await getUserProvider(req.user.id, preferredProvider);
+      const translationProvider = getUserProvider(req.user.id, preferredProvider);
       if (!translationProvider) {
         res.status(400).json({
           error: { message: "No translation API key configured. Add one in Settings." },

@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../db.js";
+import { and, eq } from "drizzle-orm";
+import { db, isOneOf } from "../db.js";
+import { words } from "../schema.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { normalizeWord, WordStatus } from "shared";
 import {
@@ -31,8 +33,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
-    const words = await getUserWords(req.user.id, languageId);
-    res.json({ data: words });
+    res.json({ data: getUserWords(req.user.id, languageId) });
   } catch (err) {
     next(err);
   }
@@ -58,7 +59,7 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
-    const word = await createWord({
+    const word = createWord({
       userId: req.user.id,
       languageId: Number(languageId),
       term: normalizeWord(term),
@@ -80,8 +81,8 @@ router.post(
   "/mark-known",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { languageId, words } = req.body;
-      if (!languageId || !Array.isArray(words)) {
+      const { languageId, words: seen } = req.body;
+      if (!languageId || !Array.isArray(seen)) {
         res
           .status(400)
           .json({ error: { message: "languageId and words are required" } });
@@ -89,12 +90,12 @@ router.post(
       }
 
       const byTerm = new Map<string, { term: string; contextSentence?: string }>();
-      for (const w of words) {
+      for (const w of seen) {
         const term = typeof w?.term === "string" ? normalizeWord(w.term) : "";
         if (term) byTerm.set(term, { term, contextSentence: w.contextSentence });
       }
 
-      const saved = await markNewWordsKnown(
+      const saved = markNewWordsKnown(
         req.user.id,
         Number(languageId),
         [...byTerm.values()],
@@ -114,10 +115,11 @@ router.put(
       const id = req.params.id;
 
       // Verify ownership
-      const existing = await prisma.word.findUnique({
-        where: { id },
-        select: { userId: true },
-      });
+      const existing = db
+        .select({ userId: words.userId })
+        .from(words)
+        .where(eq(words.id, id))
+        .get();
       if (!existing) {
         res.status(404).json({ error: { message: "Word not found" } });
         return;
@@ -134,7 +136,7 @@ router.put(
         contextSentence,
         contextSentenceTranslation,
       } = req.body;
-      const word = await updateWord(id, {
+      const word = updateWord(id, {
         translation,
         status: status !== undefined ? parseStatus(status) : undefined,
         notes,
@@ -167,7 +169,7 @@ router.patch(
         return;
       }
 
-      const result = await batchUpdateStatus(
+      const result = batchUpdateStatus(
         req.user.id,
         wordIds,
         parseStatus(status),
@@ -185,13 +187,17 @@ router.delete(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { languageId } = req.query;
-      const result = await prisma.word.deleteMany({
-        where: {
-          userId: req.user.id,
-          ...(languageId !== undefined && { languageId: Number(languageId) }),
-        },
-      });
-      res.json({ data: { deleted: result.count } });
+      const deleted = db
+        .delete(words)
+        .where(
+          and(
+            eq(words.userId, req.user.id),
+            languageId === undefined ? undefined : eq(words.languageId, Number(languageId)),
+          ),
+        )
+        .returning({ id: words.id })
+        .all();
+      res.json({ data: { deleted: deleted.length } });
     } catch (err) {
       next(err);
     }
@@ -212,11 +218,13 @@ router.delete(
         return;
       }
 
-      const { count } = await prisma.word.deleteMany({
-        where: { id: { in: wordIds }, userId: req.user.id },
-      });
+      const deleted = db
+        .delete(words)
+        .where(and(isOneOf(words.id, wordIds), eq(words.userId, req.user.id)))
+        .returning({ id: words.id })
+        .all();
 
-      res.json({ data: { deleted: count } });
+      res.json({ data: { deleted: deleted.length } });
     } catch (err) {
       next(err);
     }
@@ -230,10 +238,11 @@ router.delete(
     try {
       const id = req.params.id;
 
-      const existing = await prisma.word.findUnique({
-        where: { id },
-        select: { userId: true },
-      });
+      const existing = db
+        .select({ userId: words.userId })
+        .from(words)
+        .where(eq(words.id, id))
+        .get();
       if (!existing) {
         res.status(404).json({ error: { message: "Word not found" } });
         return;
@@ -243,7 +252,7 @@ router.delete(
         return;
       }
 
-      await prisma.word.delete({ where: { id } });
+      db.delete(words).where(eq(words.id, id)).run();
       res.json({ data: { success: true } });
     } catch (err) {
       next(err);

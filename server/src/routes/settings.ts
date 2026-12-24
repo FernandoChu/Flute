@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../db.js";
+import { and, asc, eq } from "drizzle-orm";
+import { db, transaction } from "../db.js";
+import { apiKeys, dictionaryUrls, users } from "../schema.js";
 import { encrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
 import { getTtsProvider } from "../services/tts/factory.js";
@@ -10,15 +12,32 @@ import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 const router = Router();
 router.use(requireAuth);
 
+/** What the browser may know about a saved API key: never the key itself. */
+const publicKeyColumns = {
+  id: apiKeys.id,
+  provider: apiKeys.provider,
+  createdAt: apiKeys.createdAt,
+};
+
+function findDictionaries(userId: string) {
+  return db
+    .select()
+    .from(dictionaryUrls)
+    .where(eq(dictionaryUrls.userId, userId))
+    .orderBy(asc(dictionaryUrls.languageId), asc(dictionaryUrls.position))
+    .all();
+}
+
 // GET /api/settings/api-keys — list which providers the user has keys for
 router.get(
   "/api-keys",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const keys = await prisma.apiKey.findMany({
-        where: { userId: req.user.id },
-        select: { id: true, provider: true, createdAt: true },
-      });
+      const keys = db
+        .select(publicKeyColumns)
+        .from(apiKeys)
+        .where(eq(apiKeys.userId, req.user.id))
+        .all();
 
       const data = keys.map((k) => ({
         id: k.id,
@@ -58,23 +77,15 @@ router.post(
 
       const apiKeyEncrypted = encrypt(String(apiKey).trim());
 
-      const key = await prisma.apiKey.upsert({
-        where: {
-          userId_provider: {
-            userId: req.user.id,
-            provider,
-          },
-        },
-        create: {
-          userId: req.user.id,
-          provider,
-          apiKeyEncrypted,
-        },
-        update: {
-          apiKeyEncrypted,
-        },
-        select: { id: true, provider: true, createdAt: true },
-      });
+      const key = db
+        .insert(apiKeys)
+        .values({ userId: req.user.id, provider, apiKeyEncrypted })
+        .onConflictDoUpdate({
+          target: [apiKeys.userId, apiKeys.provider],
+          set: { apiKeyEncrypted },
+        })
+        .returning(publicKeyColumns)
+        .get();
 
       res.status(201).json({
         data: { id: key.id, provider: key.provider, hasKey: true, createdAt: key.createdAt },
@@ -92,9 +103,9 @@ router.delete(
     try {
       const { provider } = req.params;
 
-      await prisma.apiKey.deleteMany({
-        where: { userId: req.user.id, provider },
-      });
+      db.delete(apiKeys)
+        .where(and(eq(apiKeys.userId, req.user.id), eq(apiKeys.provider, provider)))
+        .run();
 
       res.json({ data: { success: true } });
     } catch (err) {
@@ -143,7 +154,7 @@ router.get(
   "/usage",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      res.json({ data: await getUsageSummary(req.user.id) });
+      res.json({ data: getUsageSummary(req.user.id) });
     } catch (err) {
       next(err);
     }
@@ -174,20 +185,20 @@ router.put(
     try {
       const { nativeLanguageId, studyLanguageId } = req.body;
 
-      const user = await prisma.user.update({
-        where: { id: req.user.id },
-        data: {
+      const saved = db
+        .update(users)
+        .set({
           nativeLanguageId: nativeLanguageId ?? null,
           studyLanguageId: studyLanguageId ?? null,
-        },
-      });
+        })
+        .where(eq(users.id, req.user.id))
+        .returning({
+          nativeLanguageId: users.nativeLanguageId,
+          studyLanguageId: users.studyLanguageId,
+        })
+        .get();
 
-      res.json({
-        data: {
-          nativeLanguageId: user.nativeLanguageId,
-          studyLanguageId: user.studyLanguageId,
-        },
-      });
+      res.json({ data: saved });
     } catch (err) {
       next(err);
     }
@@ -199,11 +210,7 @@ router.get(
   "/dictionaries",
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const urls = await prisma.dictionaryUrl.findMany({
-        where: { userId: req.user.id },
-        orderBy: [{ languageId: "asc" }, { position: "asc" }],
-      });
-      res.json({ data: urls });
+      res.json({ data: findDictionaries(req.user.id) });
     } catch (err) {
       next(err);
     }
@@ -230,26 +237,22 @@ router.put(
         return;
       }
 
-      await prisma.$transaction([
-        prisma.dictionaryUrl.deleteMany({ where: { userId: req.user.id } }),
-        ...entries.map((e, i) =>
-          prisma.dictionaryUrl.create({
-            data: {
+      transaction(() => {
+        db.delete(dictionaryUrls).where(eq(dictionaryUrls.userId, req.user.id)).run();
+        entries.forEach((e, i) => {
+          db.insert(dictionaryUrls)
+            .values({
               userId: req.user.id,
               languageId: e.languageId,
               label: e.label.trim(),
               urlTemplate: e.urlTemplate.trim(),
               position: i,
-            },
-          }),
-        ),
-      ]);
-
-      const urls = await prisma.dictionaryUrl.findMany({
-        where: { userId: req.user.id },
-        orderBy: [{ languageId: "asc" }, { position: "asc" }],
+            })
+            .run();
+        });
       });
-      res.json({ data: urls });
+
+      res.json({ data: findDictionaries(req.user.id) });
     } catch (err) {
       next(err);
     }

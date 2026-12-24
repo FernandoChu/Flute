@@ -1,5 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { prisma } from "../db.js";
+import { eq, lt } from "drizzle-orm";
+import { db } from "../db.js";
+import { publicUserColumns, sessions, users } from "../schema.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const SESSION_LIFETIME = 60 * DAY;
@@ -10,16 +12,16 @@ function hashToken(token: string): string {
 }
 
 /** Start a session and return the token for the user's cookie. */
-export async function createSession(userId: string): Promise<string> {
-  await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+export function createSession(userId: string): string {
+  db.delete(sessions).where(lt(sessions.expiresAt, new Date())).run();
   const token = randomBytes(32).toString("base64url");
-  await prisma.session.create({
-    data: {
+  db.insert(sessions)
+    .values({
       id: hashToken(token),
       userId,
       expiresAt: new Date(Date.now() + SESSION_LIFETIME),
-    },
-  });
+    })
+    .run();
   return token;
 }
 
@@ -27,26 +29,27 @@ export async function createSession(userId: string): Promise<string> {
  * The user a token belongs to, or null. `renewed` means that the session was
  * extended because it is in use, and the cookie should be too.
  */
-export async function findSession(token: string) {
+export function findSession(token: string) {
   const id = hashToken(token);
-  const session = await prisma.session.findUnique({
-    where: { id },
-    include: { user: true },
-  });
+  const session = db
+    .select({ user: publicUserColumns, expiresAt: sessions.expiresAt })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.id, id))
+    .get();
   const left = session ? session.expiresAt.getTime() - Date.now() : 0;
   if (!session || left <= 0) return null;
 
   const renewed = left < SESSION_LIFETIME - DAY;
   if (renewed) {
-    // updateMany, because the user may be logging out at the same time
-    await prisma.session.updateMany({
-      where: { id },
-      data: { expiresAt: new Date(Date.now() + SESSION_LIFETIME) },
-    });
+    db.update(sessions)
+      .set({ expiresAt: new Date(Date.now() + SESSION_LIFETIME) })
+      .where(eq(sessions.id, id))
+      .run();
   }
   return { user: session.user, renewed };
 }
 
-export async function deleteSession(token: string): Promise<void> {
-  await prisma.session.deleteMany({ where: { id: hashToken(token) } });
+export function deleteSession(token: string): void {
+  db.delete(sessions).where(eq(sessions.id, hashToken(token))).run();
 }

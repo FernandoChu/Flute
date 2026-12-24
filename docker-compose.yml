@@ -20,7 +20,7 @@ services:
   import:
     profiles: [import]
     build: .
-    command: sh -c "bunx prisma migrate deploy && bun src/cli/import-postgres.ts"
+    command: bun src/cli/import-postgres.ts
     environment:
       DATABASE_FILE: /data/flute.db
       DATABASE_URL: postgresql://postgres:postgres@db:5432/flute

@@ -1,10 +1,12 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
+import { eq } from "drizzle-orm";
 import path from "node:path";
 import fs from "node:fs";
 import { SUPPORTED_AUDIO_TYPES } from "shared";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
+import { lessons } from "../schema.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 import {
   AUDIO_DIR,
@@ -61,42 +63,40 @@ router.post(
   "/lessons/:id/audio",
   requireAuth,
   (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
-    // Need to verify ownership before multer writes the file
-    assertOwnership(req.user.id, "lesson", req.params.id)
-      .then(() => {
-        upload.single("audio")(req, res, async (err) => {
-          if (err) {
-            if (err instanceof multer.MulterError) {
-              res.status(400).json({ error: { message: err.message } });
-              return;
-            }
+    try {
+      // Need to verify ownership before multer writes the file
+      assertOwnership(req.user.id, "lesson", req.params.id);
+      upload.single("audio")(req, res, async (err) => {
+        if (err) {
+          if (err instanceof multer.MulterError) {
             res.status(400).json({ error: { message: err.message } });
             return;
           }
+          res.status(400).json({ error: { message: err.message } });
+          return;
+        }
 
-          if (!req.file) {
-            res.status(400).json({ error: { message: "No audio file uploaded" } });
-            return;
-          }
+        if (!req.file) {
+          res.status(400).json({ error: { message: "No audio file uploaded" } });
+          return;
+        }
 
-          try {
-            const { filename } = req.file;
-            const audioUrl = lessonAudioUrl(req.user.id, req.params.id, filename);
+        try {
+          const { filename } = req.file;
+          const audioUrl = lessonAudioUrl(req.user.id, req.params.id, filename);
 
-            await prisma.lesson.update({
-              where: { id: req.params.id },
-              data: { audioUrl },
-            });
-            // Drop the previous file if it had another extension
-            await removeLessonAudio(req.user.id, req.params.id, filename);
+          db.update(lessons).set({ audioUrl }).where(eq(lessons.id, req.params.id)).run();
+          // Drop the previous file if it had another extension
+          await removeLessonAudio(req.user.id, req.params.id, filename);
 
-            res.json({ data: { audioUrl } });
-          } catch (err) {
-            next(err);
-          }
-        });
-      })
-      .catch((err) => handleServiceError(err, res, next));
+          res.json({ data: { audioUrl } });
+        } catch (err) {
+          next(err);
+        }
+      });
+    } catch (err) {
+      handleServiceError(err, res, next);
+    }
   },
 );
 
@@ -106,12 +106,13 @@ router.delete(
   requireAuth,
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
-      await assertOwnership(req.user.id, "lesson", req.params.id);
+      assertOwnership(req.user.id, "lesson", req.params.id);
 
-      const lesson = await prisma.lesson.findUnique({
-        where: { id: req.params.id },
-        select: { audioUrl: true },
-      });
+      const lesson = db
+        .select({ audioUrl: lessons.audioUrl })
+        .from(lessons)
+        .where(eq(lessons.id, req.params.id))
+        .get();
 
       if (!lesson?.audioUrl) {
         res.status(404).json({ error: { message: "No audio to delete" } });
@@ -121,10 +122,10 @@ router.delete(
       await removeLessonAudio(req.user.id, req.params.id);
 
       // Clear the URL in the database
-      await prisma.lesson.update({
-        where: { id: req.params.id },
-        data: { audioUrl: null },
-      });
+      db.update(lessons)
+        .set({ audioUrl: null })
+        .where(eq(lessons.id, req.params.id))
+        .run();
 
       res.json({ data: { success: true } });
     } catch (err) {

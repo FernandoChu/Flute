@@ -1,5 +1,8 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { prisma } from "../db.js";
+import { desc, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { db } from "../db.js";
+import { collections, languages, lessons } from "../schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 import { removeLessonAudio } from "../services/uploads.js";
@@ -19,26 +22,39 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
   next(err);
 }
 
-// GET /api/collections
-router.get("/", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const collections = await prisma.collection.findMany({
-      where: { userId: req.user.id },
-      include: {
-        sourceLanguage: true,
-        targetLanguage: true,
-        _count: { select: { lessons: true } },
+const sourceLanguages = alias(languages, "source_languages");
+const targetLanguages = alias(languages, "target_languages");
+
+/** Collections with their languages and number of lessons, latest first. */
+function findCollections(where: SQL) {
+  return db
+    .select({
+      ...getTableColumns(collections),
+      sourceLanguage: sourceLanguages,
+      targetLanguage: targetLanguages,
+      _count: {
+        lessons: sql<number>`(SELECT count(*) FROM ${lessons} WHERE ${lessons.collectionId} = ${collections.id})`,
       },
-      orderBy: { updatedAt: "desc" },
-    });
-    res.json({ data: collections });
+    })
+    .from(collections)
+    .innerJoin(sourceLanguages, eq(sourceLanguages.id, collections.sourceLanguageId))
+    .innerJoin(targetLanguages, eq(targetLanguages.id, collections.targetLanguageId))
+    .where(where)
+    .orderBy(desc(collections.updatedAt))
+    .all();
+}
+
+// GET /api/collections
+router.get("/", (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ data: findCollections(eq(collections.userId, req.user.id)) });
   } catch (err) {
     next(err);
   }
 });
 
 // POST /api/collections
-router.post("/", async (req: Request, res: Response, next: NextFunction) => {
+router.post("/", (req: Request, res: Response, next: NextFunction) => {
   const { title, sourceLanguageId, targetLanguageId } = req.body;
 
   if (!title?.trim()) {
@@ -51,46 +67,39 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
   }
 
   try {
-    const collection = await prisma.collection.create({
-      data: {
+    const { id } = db
+      .insert(collections)
+      .values({
         userId: req.user.id,
         title: title.trim(),
         sourceLanguageId: Number(sourceLanguageId),
         targetLanguageId: Number(targetLanguageId),
-      },
-      include: {
-        sourceLanguage: true,
-        targetLanguage: true,
-        _count: { select: { lessons: true } },
-      },
-    });
-    res.status(201).json({ data: collection });
+      })
+      .returning({ id: collections.id })
+      .get();
+    res.status(201).json({ data: findCollections(eq(collections.id, id))[0] });
   } catch (err) {
     next(err);
   }
 });
 
 // PUT /api/collections/:id
-router.put("/:id", async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+router.put("/:id", (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id;
-    await assertOwnership(req.user.id, "collection", id);
+    assertOwnership(req.user.id, "collection", id);
 
     const { title, sourceLanguageId, targetLanguageId } = req.body;
-    const collection = await prisma.collection.update({
-      where: { id },
-      data: {
+    db.update(collections)
+      .set({
         ...(title?.trim() && { title: title.trim() }),
         ...(sourceLanguageId && { sourceLanguageId: Number(sourceLanguageId) }),
         ...(targetLanguageId && { targetLanguageId: Number(targetLanguageId) }),
-      },
-      include: {
-        sourceLanguage: true,
-        targetLanguage: true,
-        _count: { select: { lessons: true } },
-      },
-    });
-    res.json({ data: collection });
+        updatedAt: new Date(),
+      })
+      .where(eq(collections.id, id))
+      .run();
+    res.json({ data: findCollections(eq(collections.id, id))[0] });
   } catch (err) {
     handleServiceError(err, res, next);
   }
@@ -100,13 +109,14 @@ router.put("/:id", async (req: Request<{ id: string }>, res: Response, next: Nex
 router.delete("/:id", async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const id = req.params.id;
-    await assertOwnership(req.user.id, "collection", id);
-    const lessons = await prisma.lesson.findMany({
-      where: { collectionId: id },
-      select: { id: true },
-    });
-    await prisma.collection.delete({ where: { id } });
-    await Promise.all(lessons.map((l) => removeLessonAudio(req.user.id, l.id)));
+    assertOwnership(req.user.id, "collection", id);
+    const deleted = db
+      .select({ id: lessons.id })
+      .from(lessons)
+      .where(eq(lessons.collectionId, id))
+      .all();
+    db.delete(collections).where(eq(collections.id, id)).run();
+    await Promise.all(deleted.map((l) => removeLessonAudio(req.user.id, l.id)));
     res.json({ data: { success: true } });
   } catch (err) {
     handleServiceError(err, res, next);

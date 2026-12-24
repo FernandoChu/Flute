@@ -13,9 +13,8 @@
     "test": "bun run --cwd shared test && bun run --cwd server test",
     "typecheck": "bun run --cwd server typecheck",
     "build": "bun run --cwd client build",
-    "db:migrate": "bun run --cwd server db:migrate",
+    "db:generate": "bun run --cwd server db:generate",
     "db:seed": "bun run --cwd server db:seed",
-    "db:studio": "bun run --cwd server db:studio",
     "user": "bun run --cwd server user",
     "import-postgres": "bun run --cwd server import-postgres"
   },

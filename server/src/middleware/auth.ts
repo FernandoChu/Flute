@@ -37,14 +37,14 @@ export function getSessionToken(req: Request): string | undefined {
   return undefined;
 }
 
-export async function requireAuth(
+export function requireAuth(
   req: Request,
   res: Response,
   next: NextFunction,
 ) {
   try {
     const token = getSessionToken(req);
-    const session = token ? await findSession(token) : null;
+    const session = token ? findSession(token) : null;
     if (!token || !session) {
       res.status(401).json({ error: { message: "Please log in" } });
       return;

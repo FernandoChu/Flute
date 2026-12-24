@@ -1,13 +1,27 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { normalizeWord } from "shared";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { normalizeWord, WordStatus } from "shared";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../db.js";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  like,
+  lte,
+  ne,
+  or,
+} from "drizzle-orm";
+import { db } from "../db.js";
+import { languages, wordReviews, words } from "../schema.js";
 
 const router = Router();
 router.use(requireAuth);
 
 // GET /api/vocabulary?languageId&status&search&sortBy&sortDir&page&limit
-router.get("/", async (req: Request, res: Response, next: NextFunction) => {
+router.get("/", (req: Request, res: Response, next: NextFunction) => {
   try {
     const languageId = req.query.languageId ? Number(req.query.languageId) : undefined;
     const status = req.query.status !== undefined && req.query.status !== "" ? Number(req.query.status) : undefined;
@@ -18,36 +32,46 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
     const offset = (page - 1) * limit;
 
-    const where: any = { userId: req.user.id };
-    if (languageId) where.languageId = languageId;
-    if (status !== undefined) where.status = status;
-    if (search) {
-      where.OR = [
-        // SQLite ignores case for A-Z only; terms are stored in lowercase
-        { term: { contains: normalizeWord(search) } },
-        { translation: { contains: search } },
-      ];
-    }
+    const where = and(
+      eq(words.userId, req.user.id),
+      languageId ? eq(words.languageId, languageId) : undefined,
+      status === undefined ? undefined : eq(words.status, status),
+      search
+        ? or(
+            // SQLite ignores case for A-Z only; terms are stored in lowercase
+            like(words.term, `%${normalizeWord(search)}%`),
+            like(words.translation, `%${search}%`),
+          )
+        : undefined,
+    );
 
-    const allowedSortFields = ["term", "status", "createdAt", "updatedAt"];
-    const orderBy = allowedSortFields.includes(sortBy)
-      ? { [sortBy]: sortDir }
-      : { createdAt: sortDir };
+    const sortColumns: Partial<Record<string, SQLiteColumn>> = {
+      term: words.term,
+      status: words.status,
+      createdAt: words.createdAt,
+      updatedAt: words.updatedAt,
+    };
+    const sortColumn = sortColumns[sortBy] ?? words.createdAt;
 
-    const [words, total] = await Promise.all([
-      prisma.word.findMany({
-        where,
-        include: { language: { select: { code: true, name: true } }, review: true },
-        orderBy,
-        skip: offset,
-        take: limit,
-      }),
-      prisma.word.count({ where }),
-    ]);
+    const found = db
+      .select({
+        ...getTableColumns(words),
+        language: { code: languages.code, name: languages.name },
+        review: wordReviews,
+      })
+      .from(words)
+      .innerJoin(languages, eq(languages.id, words.languageId))
+      .leftJoin(wordReviews, eq(wordReviews.wordId, words.id))
+      .where(where)
+      .orderBy(sortDir === "asc" ? asc(sortColumn) : desc(sortColumn))
+      .limit(limit)
+      .offset(offset)
+      .all();
+    const { total } = db.select({ total: count() }).from(words).where(where).get()!;
 
     res.json({
       data: {
-        words,
+        words: found,
         total,
         page,
         pages: Math.ceil(total / limit),
@@ -59,36 +83,46 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // GET /api/vocabulary/stats?languageId
-router.get("/stats", async (req: Request, res: Response, next: NextFunction) => {
+router.get("/stats", (req: Request, res: Response, next: NextFunction) => {
   try {
     const languageId = req.query.languageId ? Number(req.query.languageId) : undefined;
 
-    const where: any = { userId: req.user.id };
-    if (languageId) where.languageId = languageId;
+    const where = and(
+      eq(words.userId, req.user.id),
+      languageId ? eq(words.languageId, languageId) : undefined,
+    );
 
-    const [total, newCount, learningCount, knownCount, ignoredCount, dueReviews] =
-      await Promise.all([
-        prisma.word.count({ where }),
-        prisma.word.count({ where: { ...where, status: 0 } }),
-        prisma.word.count({ where: { ...where, status: { in: [1, 2, 3, 4] } } }),
-        prisma.word.count({ where: { ...where, status: 5 } }),
-        prisma.word.count({ where: { ...where, status: 6 } }),
-        prisma.wordReview.count({
-          where: {
-            word: { ...where, status: { not: 6 } },
-            due: { lte: new Date() },
-          },
-        }),
-      ]);
+    const byStatus = db
+      .select({ status: words.status, count: count() })
+      .from(words)
+      .where(where)
+      .groupBy(words.status)
+      .all();
+    const countOf = (...statuses: WordStatus[]) =>
+      byStatus
+        .filter((s) => statuses.includes(s.status))
+        .reduce((total, s) => total + s.count, 0);
+
+    const due = db
+      .select({ count: count() })
+      .from(wordReviews)
+      .innerJoin(words, eq(words.id, wordReviews.wordId))
+      .where(and(where, ne(words.status, WordStatus.Ignored), lte(wordReviews.due, new Date())))
+      .get()!;
 
     res.json({
       data: {
-        total,
-        new: newCount,
-        learning: learningCount,
-        known: knownCount,
-        ignored: ignoredCount,
-        dueReviews,
+        total: byStatus.reduce((total, s) => total + s.count, 0),
+        new: countOf(WordStatus.New),
+        learning: countOf(
+          WordStatus.Learning1,
+          WordStatus.Learning2,
+          WordStatus.Learning3,
+          WordStatus.Learning4,
+        ),
+        known: countOf(WordStatus.Known),
+        ignored: countOf(WordStatus.Ignored),
+        dueReviews: due.count,
       },
     });
   } catch (err) {

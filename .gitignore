@@ -6,5 +6,5 @@ dist/
 uploads/
 data/
 
-# Prisma
-server/prisma/generated/
+# Left over from older versions
+server/prisma/

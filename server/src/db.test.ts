@@ -2,23 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { BunSqliteAdapter } from "./bun-sqlite-adapter";
+import { and, count, eq, gte } from "drizzle-orm";
 
-// Needs the generated Prisma client (`bunx prisma generate`)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flute-test-"));
 process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.MONTHLY_TRANSLATION_CHARS_PER_USER = "100";
 process.env.MONTHLY_TRANSLATION_CHARS_TOTAL = "150";
 
-const migrations = path.join(__dirname, "../prisma/migrations");
-const sqlite = await new BunSqliteAdapter(process.env.DATABASE_FILE).connect();
-for (const name of fs.readdirSync(migrations).sort()) {
-  const file = path.join(migrations, name, "migration.sql");
-  if (fs.existsSync(file)) await sqlite.executeScript(fs.readFileSync(file, "utf-8"));
-}
-await sqlite.dispose();
-
-const { prisma } = await import("./db");
+const { closeDatabase, db, transaction } = await import("./db");
+const { collections, languages, lessons, sessions, users, wordReviews, words } =
+  await import("./schema");
 const { withUsageLimit } = await import("./services/usage/usage.service");
 const { createWord, markNewWordsKnown, batchUpdateStatus } = await import("./services/word.service");
 const { createSession, findSession, deleteSession, SESSION_LIFETIME } = await import("./services/session");
@@ -27,53 +20,61 @@ let userId: string;
 let otherId: string;
 let languageId: number;
 
-beforeAll(async () => {
-  userId = (await prisma.user.create({ data: { username: "a", passwordHash: "secret" } })).id;
-  otherId = (await prisma.user.create({ data: { username: "b" } })).id;
-  languageId = (await prisma.language.create({ data: { code: "nl", name: "Dutch" } })).id;
+beforeAll(() => {
+  userId = db.insert(users).values({ username: "a", passwordHash: "secret" }).returning().get().id;
+  otherId = db.insert(users).values({ username: "b" }).returning().get().id;
+  languageId = db.insert(languages).values({ code: "nl", name: "Dutch" }).returning().get().id;
 });
 
-afterAll(async () => {
-  await prisma.$disconnect();
+afterAll(() => {
+  closeDatabase();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("transactions", () => {
-  it("don't undo another request's changes when they roll back", async () => {
-    let markOpen = () => {};
-    const isOpen = new Promise<void>((resolve) => (markOpen = resolve));
-    const tx = prisma.$transaction(async (tx) => {
-      await tx.language.create({ data: { code: "x1", name: "in transaction" } });
-      markOpen();
-      await sleep(100);
-      throw new Error("roll back");
-    });
-    await isOpen;
-    // Prisma only runs a query once something waits for it
-    const other = Promise.all([
-      prisma.language.create({ data: { code: "x2", name: "other request" } }),
-    ]);
-    await expect(tx).rejects.toThrow("roll back");
-    await other;
+  const add = (code: string) => db.insert(languages).values({ code, name: code }).run();
+  const codes = () => db.select().from(languages).all().map((l) => l.code);
 
-    const found = await prisma.language.findMany({ where: { code: { in: ["x1", "x2"] } } });
-    expect(found.map((l) => l.code)).toEqual(["x2"]);
+  it("save everything or nothing", () => {
+    expect(() =>
+      transaction<void>(() => {
+        add("x1");
+        transaction(() => add("x2"));
+        throw new Error("roll back");
+      }),
+    ).toThrow("roll back");
+    expect(codes()).toEqual(["nl"]);
+
+    transaction(() => {
+      add("x1");
+      add("x2");
+    });
+    expect(codes()).toEqual(["nl", "x1", "x2"]);
   });
 
-  it("run one after another without hanging", async () => {
-    const codes = Array.from({ length: 20 }, (_, i) => `t${i}`);
-    await Promise.all(
-      codes.flatMap((code) => [
-        prisma.$transaction(async (tx) => {
-          await tx.language.create({ data: { code, name: code } });
-          await tx.language.update({ where: { code }, data: { name: "done" } });
-        }),
-        prisma.language.count(),
-      ]),
-    );
-    expect(await prisma.language.count({ where: { name: "done" } })).toBe(20);
+  it("can't be async", () => {
+    // @ts-expect-error it would end at the first `await`
+    const run = () => transaction(async () => add("x3"));
+    expect(run).toBeFunction();
+  });
+});
+
+describe("foreign keys", () => {
+  it("delete the lessons of a deleted collection", () => {
+    const { id: collectionId } = db
+      .insert(collections)
+      .values({ userId, title: "c", sourceLanguageId: languageId, targetLanguageId: languageId })
+      .returning()
+      .get();
+    db.insert(lessons).values({ collectionId, title: "l", textContent: "t" }).run();
+    db.delete(collections).where(eq(collections.id, collectionId)).run();
+    expect(db.select().from(lessons).all()).toEqual([]);
+  });
+
+  it("refuse unknown languages", () => {
+    expect(() => createWord({ userId, languageId: 999, term: "x" })).toThrow();
   });
 });
 
@@ -93,27 +94,35 @@ describe("usage limits", () => {
 });
 
 describe("words", () => {
-  it("can be saved many times at once", async () => {
-    const saved = await Promise.all(
-      Array.from({ length: 10 }, () => createWord({ userId, languageId, term: "hond", status: 1 })),
-    );
-    expect(new Set(saved.map((w) => w.id)).size).toBe(1);
-    expect(saved[0].review).not.toBeNull();
+  it("are updated when they are saved again", () => {
+    const first = createWord({ userId, languageId, term: "hond", status: 1, notes: "n" });
+    const again = createWord({ userId, languageId, term: "hond", translation: "dog" });
+    expect(first.review).not.toBeNull();
+    expect(again).toMatchObject({ id: first.id, status: 1, notes: "n", translation: "dog" });
+    expect(again.review).toEqual(first.review);
+    // Nothing to change
+    expect(createWord({ userId, languageId, term: "hond" }).translation).toBe("dog");
+    expect(createWord({ userId, languageId, term: "hond", translation: null }).translation).toBeNull();
   });
 
-  it("keep their review when their status changes", async () => {
-    const word = await createWord({ userId, languageId, term: "kat", status: 1 });
-    await prisma.wordReview.update({ where: { wordId: word.id }, data: { reps: 7 } });
-    await batchUpdateStatus(userId, [word.id], 2);
-    await createWord({ userId, languageId, term: "kat", status: 3 });
-    expect((await prisma.wordReview.findUnique({ where: { wordId: word.id } }))?.reps).toBe(7);
+  it("keep their review when their status changes", () => {
+    const word = createWord({ userId, languageId, term: "kat", status: 1 });
+    db.update(wordReviews).set({ reps: 7 }).where(eq(wordReviews.wordId, word.id)).run();
+    batchUpdateStatus(userId, [word.id], 2);
+    expect(createWord({ userId, languageId, term: "kat", status: 3 }).review?.reps).toBe(7);
   });
 
-  it("are only marked known if they are new", async () => {
-    await createWord({ userId, languageId, term: "leer", status: 2 });
-    await createWord({ userId, languageId, term: "nieuw", status: 0, translation: "new" });
+  it("only change for their own user", () => {
+    const word = createWord({ userId, languageId, term: "vis", status: 1 });
+    expect(batchUpdateStatus(otherId, [word.id], 5)).toEqual({ updated: 0 });
+    expect(batchUpdateStatus(userId, [word.id], 5)).toEqual({ updated: 1 });
+  });
+
+  it("are only marked known if they are new", () => {
+    createWord({ userId, languageId, term: "leer", status: 2 });
+    createWord({ userId, languageId, term: "nieuw", status: 0, translation: "new" });
     const before = Date.now();
-    const saved = await markNewWordsKnown(userId, languageId, [
+    const saved = markNewWordsKnown(userId, languageId, [
       { term: "leer" },
       { term: "nieuw" },
       { term: "zo'n", contextSentence: 'Zo’n "dag".' },
@@ -122,37 +131,45 @@ describe("words", () => {
     expect(byTerm["leer"].status).toBe(2);
     expect(byTerm["nieuw"]).toMatchObject({ status: 5, translation: "new" });
     expect(byTerm["zo'n"]).toMatchObject({ status: 5, contextSentence: 'Zo’n "dag".' });
-    // Raw SQL has to store dates the way Prisma does
     expect(byTerm["zo'n"].createdAt.getTime()).toBeGreaterThanOrEqual(before);
-    expect(
-      await prisma.word.count({ where: { term: "zo'n", createdAt: { gte: new Date(before) } } }),
-    ).toBe(1);
+  });
+
+  it("can be compared by date", () => {
+    const { createdAt } = createWord({ userId, languageId, term: "datum" });
+    const since = (date: Date) =>
+      db
+        .select({ n: count() })
+        .from(words)
+        .where(and(eq(words.term, "datum"), gte(words.createdAt, date)))
+        .get()!.n;
+    expect(since(createdAt)).toBe(1);
+    expect(since(new Date(createdAt.getTime() + 1))).toBe(0);
   });
 });
 
 describe("sessions", () => {
-  it("belong to a user until they are deleted", async () => {
-    const token = await createSession(userId);
-    const session = await findSession(token);
+  it("belong to a user until they are deleted", () => {
+    const token = createSession(userId);
+    const session = findSession(token);
     expect(session?.user.id).toBe(userId);
     expect(session?.renewed).toBe(false);
     expect(session?.user).not.toHaveProperty("passwordHash");
-    expect((await prisma.session.findMany()).some((s) => s.id === token)).toBe(false);
+    expect(db.select().from(sessions).all().some((s) => s.id === token)).toBe(false);
 
-    await deleteSession(token);
-    expect(await findSession(token)).toBeNull();
-    expect(await findSession("made-up")).toBeNull();
+    deleteSession(token);
+    expect(findSession(token)).toBeNull();
+    expect(findSession("made-up")).toBeNull();
   });
 
-  it("are extended while in use, and expire", async () => {
-    const token = await createSession(userId);
+  it("are extended while in use, and expire", () => {
+    const token = createSession(userId);
     const in2Days = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
-    await prisma.session.updateMany({ data: { expiresAt: in2Days } });
-    expect((await findSession(token))?.renewed).toBe(true);
-    const { expiresAt } = await prisma.session.findFirstOrThrow();
+    db.update(sessions).set({ expiresAt: in2Days }).run();
+    expect((findSession(token))?.renewed).toBe(true);
+    const { expiresAt } = db.select().from(sessions).get()!;
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + SESSION_LIFETIME - 60_000);
 
-    await prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1) } });
-    expect(await findSession(token)).toBeNull();
+    db.update(sessions).set({ expiresAt: new Date(Date.now() - 1) }).run();
+    expect(findSession(token)).toBeNull();
   });
 });

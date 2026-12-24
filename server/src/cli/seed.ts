@@ -1,6 +1,8 @@
-import { prisma } from "../src/db.js";
+/** Add the languages that Flute supports: `bun run db:seed` */
+import { closeDatabase, db } from "../db.js";
+import { languages } from "../schema.js";
 
-const languages = [
+const LANGUAGES = [
   { code: "en", name: "English" },
   { code: "es", name: "Spanish" },
   { code: "fr", name: "French" },
@@ -23,20 +25,11 @@ const languages = [
   { code: "uk", name: "Ukrainian" },
 ];
 
-async function main() {
-  for (const lang of languages) {
-    await prisma.language.upsert({
-      where: { code: lang.code },
-      update: { name: lang.name },
-      create: lang,
-    });
-  }
-  console.log(`Seeded ${languages.length} languages`);
+for (const { code, name } of LANGUAGES) {
+  db.insert(languages)
+    .values({ code, name })
+    .onConflictDoUpdate({ target: languages.code, set: { name } })
+    .run();
 }
-
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+console.log(`Seeded ${LANGUAGES.length} languages`);
+closeDatabase();

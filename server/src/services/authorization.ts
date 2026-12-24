@@ -1,29 +1,35 @@
-import { prisma } from "../db.js";
+import { eq } from "drizzle-orm";
+import { db } from "../db.js";
+import { collections, lessons } from "../schema.js";
 
 type Resource = "collection" | "lesson";
 
-export async function assertOwnership(
+/** Throws unless the collection or lesson exists and belongs to the user. */
+export function assertOwnership(
   userId: string,
   resource: Resource,
   resourceId: string,
-): Promise<void> {
+): void {
   switch (resource) {
     case "collection": {
-      const collection = await prisma.collection.findUnique({
-        where: { id: resourceId },
-        select: { userId: true },
-      });
-      if (!collection) throw new NotFoundError("Collection not found");
-      if (collection.userId !== userId) throw new ForbiddenError();
+      const owner = db
+        .select({ userId: collections.userId })
+        .from(collections)
+        .where(eq(collections.id, resourceId))
+        .get();
+      if (!owner) throw new NotFoundError("Collection not found");
+      if (owner.userId !== userId) throw new ForbiddenError();
       break;
     }
     case "lesson": {
-      const lesson = await prisma.lesson.findUnique({
-        where: { id: resourceId },
-        select: { collection: { select: { userId: true } } },
-      });
-      if (!lesson) throw new NotFoundError("Lesson not found");
-      if (lesson.collection.userId !== userId) throw new ForbiddenError();
+      const owner = db
+        .select({ userId: collections.userId })
+        .from(lessons)
+        .innerJoin(collections, eq(collections.id, lessons.collectionId))
+        .where(eq(lessons.id, resourceId))
+        .get();
+      if (!owner) throw new NotFoundError("Lesson not found");
+      if (owner.userId !== userId) throw new ForbiddenError();
       break;
     }
   }

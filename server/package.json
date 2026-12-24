@@ -7,25 +7,22 @@
     "dev": "bun --watch --no-clear-screen src/index.ts",
     "start": "bun src/index.ts",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "prisma migrate dev && prisma generate",
-    "db:seed": "bun prisma/seed.ts",
-    "db:studio": "prisma studio",
+    "db:generate": "drizzle-kit generate",
+    "db:seed": "bun src/cli/seed.ts",
     "user": "bun src/cli/user.ts",
     "import-postgres": "bun src/cli/import-postgres.ts",
     "test": "bun test"
   },
   "dependencies": {
-    "@prisma/client": "^7.7.0",
-    "@prisma/driver-adapter-utils": "^7.7.0",
     "axios": "^1.15.0",
     "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.45.4",
     "epub2": "^3.0.2",
     "express": "^4.21.2",
     "helmet": "^8.1.0",
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
     "pg": "^8.20.0",
-    "prisma": "^7.7.0",
     "shared": "*",
     "srt-parser-2": "^1.2.3",
     "ts-fsrs": "^5.3.2"
@@ -35,6 +32,7 @@
     "@types/express": "^5.0.0",
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.1.0",
-    "@types/pg": "^8.20.0"
+    "@types/pg": "^8.20.0",
+    "drizzle-kit": "^0.31.11"
   }
 }

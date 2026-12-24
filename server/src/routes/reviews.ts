@@ -1,9 +1,11 @@
 import { Router, Request, Response, NextFunction } from "express";
 import type { Grade } from "ts-fsrs";
+import { and, asc, count, eq, getTableColumns, isNotNull, lte, ne } from "drizzle-orm";
 import { WordStatus } from "shared";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
+import { languages, wordReviews, words } from "../schema.js";
 import {
   Rating,
   dbToCard,
@@ -20,14 +22,24 @@ router.use(requireAuth);
 
 /** Reviews that are due. Ignored words are left out unless asked for. */
 function dueWhere(userId: string, languageId?: number, wordStatus?: number) {
-  return {
-    word: {
-      userId,
-      ...(languageId && { languageId }),
-      status: wordStatus ?? { not: WordStatus.Ignored },
-    },
-    due: { lte: new Date() },
-  };
+  return and(
+    eq(words.userId, userId),
+    languageId ? eq(words.languageId, languageId) : undefined,
+    wordStatus === undefined
+      ? ne(words.status, WordStatus.Ignored)
+      : eq(words.status, wordStatus),
+    lte(wordReviews.due, new Date()),
+  );
+}
+
+/** A word's review card, and the user it belongs to. */
+function findReview(wordId: string) {
+  return db
+    .select({ card: wordReviews, userId: words.userId })
+    .from(wordReviews)
+    .innerJoin(words, eq(words.id, wordReviews.wordId))
+    .where(eq(wordReviews.wordId, wordId))
+    .get();
 }
 
 // GET /api/reviews/due?languageId&wordStatus&limit=20
@@ -39,28 +51,35 @@ router.get("/due", async (req: Request, res: Response, next: NextFunction) => {
 
     const where = dueWhere(req.user.id, languageId, wordStatus);
 
-    const reviews = await prisma.wordReview.findMany({
-      where,
-      include: {
+    const reviews = db
+      .select({
+        review: wordReviews,
         word: {
-          select: {
-            id: true,
-            term: true,
-            translation: true,
-            status: true,
-            notes: true,
-            contextSentence: true,
-            contextSentenceTranslation: true,
-            languageId: true,
-            language: { select: { code: true, name: true } },
-          },
+          id: words.id,
+          term: words.term,
+          translation: words.translation,
+          status: words.status,
+          notes: words.notes,
+          contextSentence: words.contextSentence,
+          contextSentenceTranslation: words.contextSentenceTranslation,
+          languageId: words.languageId,
         },
-      },
-      orderBy: { due: "asc" },
-      take: limit,
-    });
+        language: { code: languages.code, name: languages.name },
+      })
+      .from(wordReviews)
+      .innerJoin(words, eq(words.id, wordReviews.wordId))
+      .innerJoin(languages, eq(languages.id, words.languageId))
+      .where(where)
+      .orderBy(asc(wordReviews.due))
+      .limit(limit)
+      .all();
 
-    res.json({ data: reviews });
+    res.json({
+      data: reviews.map(({ review, word, language }) => ({
+        ...review,
+        word: { ...word, language },
+      })),
+    });
   } catch (err) {
     next(err);
   }
@@ -74,8 +93,13 @@ router.get("/due/count", async (req: Request, res: Response, next: NextFunction)
 
     const where = dueWhere(req.user.id, languageId, wordStatus);
 
-    const count = await prisma.wordReview.count({ where });
-    res.json({ data: { count } });
+    const due = db
+      .select({ count: count() })
+      .from(wordReviews)
+      .innerJoin(words, eq(words.id, wordReviews.wordId))
+      .where(where)
+      .get()!;
+    res.json({ data: due });
   } catch (err) {
     next(err);
   }
@@ -96,43 +120,41 @@ router.post(
         return;
       }
 
-      // Verify ownership
-      const review = await prisma.wordReview.findUnique({
-        where: { wordId },
-        include: { word: { select: { userId: true } } },
-      });
+      const review = findReview(wordId);
 
       if (!review) {
         res.status(404).json({ error: { message: "Review not found" } });
         return;
       }
-      if (review.word.userId !== req.user.id) {
+      if (review.userId !== req.user.id) {
         res.status(403).json({ error: { message: "Forbidden" } });
         return;
       }
 
-      const card = dbToCard(review);
+      const card = dbToCard(review.card);
       const result = scheduleReview(card, Number(rating) as Grade);
       const dbData = cardToDb(result.card);
 
-      const updated = await prisma.wordReview.update({
-        where: { wordId },
-        data: dbData,
-        include: {
-          word: {
-            select: {
-              id: true,
-              term: true,
-              translation: true,
-              status: true,
-            },
-          },
-        },
-      });
+      const updated = db
+        .update(wordReviews)
+        .set(dbData)
+        .where(eq(wordReviews.wordId, wordId))
+        .returning()
+        .get();
+      const word = db
+        .select({
+          id: words.id,
+          term: words.term,
+          translation: words.translation,
+          status: words.status,
+        })
+        .from(words)
+        .where(eq(words.id, wordId))
+        .get();
 
       res.json({
         data: {
-          review: updated,
+          review: { ...updated, word },
           nextDue: result.card.due,
           interval: formatInterval(result.card.due),
         },
@@ -150,21 +172,18 @@ router.get(
     try {
       const { wordId } = req.params;
 
-      const review = await prisma.wordReview.findUnique({
-        where: { wordId },
-        include: { word: { select: { userId: true } } },
-      });
+      const review = findReview(wordId);
 
       if (!review) {
         res.status(404).json({ error: { message: "Review not found" } });
         return;
       }
-      if (review.word.userId !== req.user.id) {
+      if (review.userId !== req.user.id) {
         res.status(403).json({ error: { message: "Forbidden" } });
         return;
       }
 
-      const card = dbToCard(review);
+      const card = dbToCard(review.card);
       const results = previewRatings(card);
 
       const preview = {
@@ -189,10 +208,12 @@ router.post(
     try {
       const { wordId } = req.params;
 
-      const word = await prisma.word.findUnique({
-        where: { id: wordId },
-        include: { language: { select: { code: true } } },
-      });
+      const word = db
+        .select({ ...getTableColumns(words), language: { code: languages.code } })
+        .from(words)
+        .innerJoin(languages, eq(languages.id, words.languageId))
+        .where(eq(words.id, wordId))
+        .get();
 
       if (!word) {
         res.status(404).json({ error: { message: "Word not found" } });
@@ -219,16 +240,17 @@ router.post(
         return;
       }
 
-      const nativeLang = await prisma.language.findUnique({
-        where: { id: req.user.nativeLanguageId },
-        select: { code: true },
-      });
+      const nativeLang = db
+        .select({ code: languages.code })
+        .from(languages)
+        .where(eq(languages.id, req.user.nativeLanguageId))
+        .get();
       if (!nativeLang) {
         res.status(400).json({ error: { message: "Native language not found" } });
         return;
       }
 
-      const provider = await getUserProvider(req.user.id);
+      const provider = getUserProvider(req.user.id);
       if (!provider) {
         res.status(400).json({
           error: { message: "No translation API key configured. Add one in Settings." },
@@ -249,13 +271,12 @@ router.post(
           ),
       );
 
-      const updated = await prisma.word.update({
-        where: { id: wordId },
-        data: { contextSentenceTranslation: result.translation },
-        select: { contextSentenceTranslation: true },
-      });
+      db.update(words)
+        .set({ contextSentenceTranslation: result.translation })
+        .where(eq(words.id, wordId))
+        .run();
 
-      res.json({ data: { translation: updated.contextSentenceTranslation } });
+      res.json({ data: { translation: result.translation } });
     } catch (err: any) {
       if (err.response?.status === 401 || err.response?.status === 403) {
         res.status(400).json({
@@ -274,17 +295,14 @@ router.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const wordId = req.query.wordId as string;
-      const count = Math.min(10, Math.max(1, Number(req.query.count) || 3));
+      const wanted = Math.min(10, Math.max(1, Number(req.query.count) || 3));
 
       if (!wordId) {
         res.status(400).json({ error: { message: "wordId is required" } });
         return;
       }
 
-      const word = await prisma.word.findUnique({
-        where: { id: wordId },
-        select: { userId: true, languageId: true, translation: true },
-      });
+      const word = db.select().from(words).where(eq(words.id, wordId)).get();
 
       if (!word || word.userId !== req.user.id) {
         res.status(404).json({ error: { message: "Word not found" } });
@@ -293,18 +311,21 @@ router.get(
 
       // Other translations from the same language, without repeats of the
       // correct answer or of each other
-      const candidates = await prisma.word.findMany({
-        where: {
-          userId: req.user.id,
-          languageId: word.languageId,
-          id: { not: wordId },
-          translation: { not: null },
-        },
-        select: { id: true, translation: true },
-      });
+      const candidates = db
+        .select({ id: words.id, translation: words.translation })
+        .from(words)
+        .where(
+          and(
+            eq(words.userId, req.user.id),
+            eq(words.languageId, word.languageId),
+            ne(words.id, wordId),
+            isNotNull(words.translation),
+          ),
+        )
+        .all();
       const seen = new Set(["", word.translation?.trim().toLowerCase()]);
       const distractors: typeof candidates = [];
-      while (distractors.length < count && candidates.length > 0) {
+      while (distractors.length < wanted && candidates.length > 0) {
         const i = Math.floor(Math.random() * candidates.length);
         const [candidate] = candidates.splice(i, 1);
         const key = candidate.translation!.trim().toLowerCase();

@@ -20,7 +20,7 @@ export function previewRatings(card: Card) {
   return results;
 }
 
-/** Convert a Prisma WordReview row into a ts-fsrs Card object */
+/** Convert a word_reviews row into a ts-fsrs Card object */
 export function dbToCard(review: {
   due: Date;
   stability: number;
@@ -47,7 +47,7 @@ export function dbToCard(review: {
   };
 }
 
-/** Convert a ts-fsrs Card into Prisma-compatible data for update/create */
+/** Convert a ts-fsrs Card into the columns of word_reviews */
 export function cardToDb(card: Card) {
   return {
     due: card.due,

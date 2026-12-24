@@ -1,6 +1,9 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
-import { prisma } from "../db.js";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { db, transaction } from "../db.js";
+import { collections, languages, lessons, words } from "../schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 import { parseFile, type ParsedLesson } from "../services/file-parser.js";
@@ -38,35 +41,40 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
   next(err);
 }
 
+/** The position after the last lesson of a collection. */
+function nextPosition(collectionId: string): number {
+  return db
+    .select({ next: sql<number>`coalesce(max(${lessons.position}), -1) + 1` })
+    .from(lessons)
+    .where(eq(lessons.collectionId, collectionId))
+    .get()!.next;
+}
+
 // GET /api/collections/:collectionId/lessons
 router.get(
   "/collections/:collectionId/lessons",
   async (req: Request<{ collectionId: string }>, res: Response, next: NextFunction) => {
     try {
       const collectionId = req.params.collectionId;
-      await assertOwnership(req.user.id, "collection", collectionId);
+      assertOwnership(req.user.id, "collection", collectionId);
 
-      const collection = await prisma.collection.findUniqueOrThrow({
-        where: { id: collectionId },
-        select: { sourceLanguageId: true },
-      });
-
-      const lessons = await prisma.lesson.findMany({
-        where: { collectionId },
-        select: {
-          id: true,
-          title: true,
-          position: true,
-          audioUrl: true,
-          textContent: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-        orderBy: { position: "asc" },
-      });
+      const found = db
+        .select({
+          id: lessons.id,
+          title: lessons.title,
+          position: lessons.position,
+          audioUrl: lessons.audioUrl,
+          textContent: lessons.textContent,
+          createdAt: lessons.createdAt,
+          updatedAt: lessons.updatedAt,
+        })
+        .from(lessons)
+        .where(eq(lessons.collectionId, collectionId))
+        .orderBy(asc(lessons.position))
+        .all();
 
       // Unique normalized terms of each lesson
-      const lessonTerms = lessons.map((lesson) => {
+      const lessonTerms = found.map((lesson) => {
         const tokens = tokenize(lesson.textContent);
         const terms = new Set<string>();
         for (const t of tokens) {
@@ -77,19 +85,17 @@ router.get(
         return terms;
       });
 
-      // Fetch the user's whole vocabulary: a long book has more distinct terms
-      // than fit in one query's parameters
-      const words = await prisma.word.findMany({
-        where: {
-          userId: req.user.id,
-          languageId: collection.sourceLanguageId,
-        },
-        select: { term: true, status: true },
-      });
-      const wordStatusMap = new Map(words.map((w) => [w.term, w.status]));
+      // The user's whole vocabulary in the language of the collection
+      const vocabulary = db
+        .select({ term: words.term, status: words.status })
+        .from(words)
+        .innerJoin(collections, eq(collections.sourceLanguageId, words.languageId))
+        .where(and(eq(collections.id, collectionId), eq(words.userId, req.user.id)))
+        .all();
+      const wordStatusMap = new Map(vocabulary.map((w) => [w.term, w.status]));
 
       // Build response with status counts (excluding textContent)
-      const data = lessons.map((lesson, i) => {
+      const data = found.map((lesson, i) => {
         const terms = lessonTerms[i];
         const statusCounts: Record<number, number> = {
           0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0,
@@ -115,7 +121,7 @@ router.post(
   async (req: Request<{ collectionId: string }>, res: Response, next: NextFunction) => {
     try {
       const collectionId = req.params.collectionId;
-      await assertOwnership(req.user.id, "collection", collectionId);
+      assertOwnership(req.user.id, "collection", collectionId);
 
       const { title, textContent } = req.body;
 
@@ -128,19 +134,17 @@ router.post(
         return;
       }
 
-      const maxPos = await prisma.lesson.aggregate({
-        where: { collectionId },
-        _max: { position: true },
-      });
 
-      const lesson = await prisma.lesson.create({
-        data: {
+      const lesson = db
+        .insert(lessons)
+        .values({
           collectionId,
           title: title.trim(),
           textContent: textContent.trim(),
-          position: (maxPos._max?.position ?? -1) + 1,
-        },
-      });
+          position: nextPosition(collectionId),
+        })
+        .returning()
+        .get();
       res.status(201).json({ data: lesson });
     } catch (err) {
       handleServiceError(err, res, next);
@@ -155,7 +159,7 @@ router.post(
   async (req: Request<{ collectionId: string }>, res: Response, next: NextFunction) => {
     try {
       const collectionId = req.params.collectionId;
-      await assertOwnership(req.user.id, "collection", collectionId);
+      assertOwnership(req.user.id, "collection", collectionId);
 
       if (!req.file) {
         res.status(400).json({ error: { message: "No file uploaded" } });
@@ -174,26 +178,18 @@ router.post(
         throw new AppError("No text found in this file.", 400);
       }
 
-      const maxPos = await prisma.lesson.aggregate({
-        where: { collectionId },
-        _max: { position: true },
+      const created = transaction(() => {
+        const first = nextPosition(collectionId);
+        return parsed.map(({ title, textContent }, i) =>
+          db
+            .insert(lessons)
+            .values({ collectionId, title, textContent, position: first + i })
+            .returning()
+            .get(),
+        );
       });
-      let position = (maxPos._max?.position ?? -1) + 1;
 
-      const lessons = await prisma.$transaction(
-        parsed.map((p) =>
-          prisma.lesson.create({
-            data: {
-              collectionId,
-              title: p.title,
-              textContent: p.textContent,
-              position: position++,
-            },
-          }),
-        ),
-      );
-
-      res.status(201).json({ data: lessons });
+      res.status(201).json({ data: created });
     } catch (err) {
       handleServiceError(err, res, next);
     }
@@ -206,28 +202,41 @@ router.get(
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id;
-      await assertOwnership(req.user.id, "lesson", id);
+      assertOwnership(req.user.id, "lesson", id);
 
-      const lesson = await prisma.lesson.findUnique({
-        where: { id },
-        include: {
+      const sourceLanguages = alias(languages, "source_languages");
+      const targetLanguages = alias(languages, "target_languages");
+      const { lesson, collection, sourceLanguage, targetLanguage } = db
+        .select({
+          lesson: lessons,
           collection: {
-            select: {
-              id: true,
-              title: true,
-              sourceLanguageId: true,
-              targetLanguageId: true,
-              sourceLanguage: { select: { code: true } },
-              targetLanguage: { select: { code: true } },
-              lessons: {
-                select: { id: true, title: true, position: true },
-                orderBy: { position: "asc" },
-              },
-            },
+            id: collections.id,
+            title: collections.title,
+            sourceLanguageId: collections.sourceLanguageId,
+            targetLanguageId: collections.targetLanguageId,
           },
+          sourceLanguage: { code: sourceLanguages.code },
+          targetLanguage: { code: targetLanguages.code },
+        })
+        .from(lessons)
+        .innerJoin(collections, eq(collections.id, lessons.collectionId))
+        .innerJoin(sourceLanguages, eq(sourceLanguages.id, collections.sourceLanguageId))
+        .innerJoin(targetLanguages, eq(targetLanguages.id, collections.targetLanguageId))
+        .where(eq(lessons.id, id))
+        .get()!;
+      const siblings = db
+        .select({ id: lessons.id, title: lessons.title, position: lessons.position })
+        .from(lessons)
+        .where(eq(lessons.collectionId, collection.id))
+        .orderBy(asc(lessons.position))
+        .all();
+
+      res.json({
+        data: {
+          ...lesson,
+          collection: { ...collection, sourceLanguage, targetLanguage, lessons: siblings },
         },
       });
-      res.json({ data: lesson });
     } catch (err) {
       handleServiceError(err, res, next);
     }
@@ -240,17 +249,20 @@ router.put(
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id;
-      await assertOwnership(req.user.id, "lesson", id);
+      assertOwnership(req.user.id, "lesson", id);
 
       const { title, textContent, position } = req.body;
-      const lesson = await prisma.lesson.update({
-        where: { id },
-        data: {
+      const lesson = db
+        .update(lessons)
+        .set({
           ...(title?.trim() && { title: title.trim() }),
           ...(textContent?.trim() && { textContent: textContent.trim() }),
           ...(position !== undefined && { position: Number(position) }),
-        },
-      });
+          updatedAt: new Date(),
+        })
+        .where(eq(lessons.id, id))
+        .returning()
+        .get();
       res.json({ data: lesson });
     } catch (err) {
       handleServiceError(err, res, next);
@@ -264,8 +276,8 @@ router.delete(
   async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
     try {
       const id = req.params.id;
-      await assertOwnership(req.user.id, "lesson", id);
-      await prisma.lesson.delete({ where: { id } });
+      assertOwnership(req.user.id, "lesson", id);
+      db.delete(lessons).where(eq(lessons.id, id)).run();
       await removeLessonAudio(req.user.id, id);
       res.json({ data: { success: true } });
     } catch (err) {

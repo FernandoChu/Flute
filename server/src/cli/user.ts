@@ -3,7 +3,9 @@
  *   bun run user <username>
  */
 import { createInterface } from "node:readline";
-import { prisma } from "../db.js";
+import { eq } from "drizzle-orm";
+import { closeDatabase, db, transaction } from "../db.js";
+import { sessions, users } from "../schema.js";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../services/password.js";
 
 function fail(message: string): never {
@@ -41,7 +43,7 @@ if (!/^[a-z0-9_-]{2,30}$/.test(username)) {
   );
 }
 
-const existing = await prisma.user.findUnique({ where: { username } });
+const existing = db.select({ id: users.id }).from(users).where(eq(users.username, username)).get();
 console.log(existing ? `Setting the password for "${username}".` : `Creating "${username}".`);
 
 const [password, repeated] = await readPasswords();
@@ -51,12 +53,15 @@ if (password.length < MIN_PASSWORD_LENGTH) {
 if (password !== repeated) fail("The passwords don't match.");
 
 const passwordHash = await hashPassword(password);
-const user = await prisma.user.upsert({
-  where: { username },
-  update: { passwordHash },
-  create: { username, passwordHash },
+transaction(() => {
+  const user = db
+    .insert(users)
+    .values({ username, passwordHash })
+    .onConflictDoUpdate({ target: users.username, set: { passwordHash } })
+    .returning({ id: users.id })
+    .get();
+  // Log out everywhere, in case the old password was known to someone else
+  db.delete(sessions).where(eq(sessions.userId, user.id)).run();
 });
-// Log out everywhere, in case the old password was known to someone else
-await prisma.session.deleteMany({ where: { userId: user.id } });
 console.log("Done.");
-await prisma.$disconnect();
+closeDatabase();

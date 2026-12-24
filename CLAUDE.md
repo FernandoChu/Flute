@@ -21,9 +21,8 @@ bun run typecheck        # Type-check the server
 bun run build            # Type-check and build the client (tsc + vite build)
 
 # Database
-bun run db:migrate       # Create or update the database and Prisma client
-bun run db:seed          # Seed 20 languages
-bun run db:studio        # Visual DB editor
+bun run db:seed          # Create the database if needed, and seed 20 languages
+bun run db:generate      # Write a migration after changing src/schema.ts
 
 # Accounts
 bun run user <username>  # Create a user, or change their password
@@ -37,10 +36,11 @@ bun run user <username>  # Create a user, or change their password
 Types (`WordStatus` enum, entity interfaces), constants (providers, file types), and `tokenizer.ts` (tokenization, word normalization, sentence extraction). Used by both server and client.
 
 ### server/
-Express 4 + Prisma ORM + SQLite. Routes in `src/routes/`, services in `src/services/`.
+Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, services in `src/services/`.
 
 - **Auth**: Password logins. The browser gets a session token in an `httpOnly` cookie; the `Session` table stores its hash. `requireAuth` middleware sets `req.user`. There is no sign-up: accounts are created with `bun run user`
-- **Database access**: `src/db.ts`, through our own Prisma adapter for `bun:sqlite` in `src/bun-sqlite-adapter.ts`. All queries share one SQLite connection, and wait while a transaction is open. Inside `prisma.$transaction(async (tx) => …)` only use `tx`, or it hangs. `skipDuplicates` and `mode: "insensitive"` don't exist for SQLite
+- **Database access**: `src/db.ts` and `src/schema.ts`. Queries are synchronous: end them with `.all()`, `.get()` or `.run()`, or they do nothing. Group changes, or a check and the change that depends on it, in `transaction(() => …)`; it can't be async. Select users with `publicUserColumns`, which leaves out the password hash. Use `isOneOf()` for lists of any length
+- **Migrations**: in `server/drizzle/`, applied when the database is opened. The first one uses `IF NOT EXISTS`, because older databases were made by Prisma
 - **Translation**: Provider pattern (`src/services/translation/`) — factory returns Google or DeepL provider based on user's stored API key. Keys encrypted with AES-256-GCM via `encryption.ts`
 - **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting
@@ -63,7 +63,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 ## Database
 
-SQLite with Prisma. Schema at `server/prisma/schema.prisma`. Key models: User, Session, Language, Collection, Lesson, Word, WordReview, ApiKey, TranslationCache.
+SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
 
 Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, Known=5, Ignored=6.
 
