@@ -29,6 +29,7 @@ import { isTouch, useIsTouch } from "../lib/touch";
 import TokenizedText from "../components/reader/TokenizedText";
 import WordPopup from "../components/reader/WordPopup";
 import SelectionBar from "../components/reader/SelectionBar";
+import SelectionBubble from "../components/reader/SelectionBubble";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
@@ -524,16 +525,21 @@ export default function ReaderPage({
     [],
   );
 
-  const { phrasePopup, closePhrasePopup, selectPhrase, hoveredTokenIdxRef } =
-    useTextSelection(
-      textContainerRef,
-      () => {
-        setPopup(null);
-        setWordPopupTarget(null);
-        setPhraseTarget(null);
-      },
-      (element) => openDetails(element),
-    );
+  const {
+    phrasePopup,
+    closePhrasePopup,
+    selectPhrase,
+    hoveredTokenIdxRef,
+    dragStore,
+  } = useTextSelection(
+    textContainerRef,
+    () => {
+      setPopup(null);
+      setWordPopupTarget(null);
+      setPhraseTarget(null);
+    },
+    (element) => openDetails(element),
+  );
 
   const handleExpandPopup = useCallback(() => {
     if (!popup) return;
@@ -1202,6 +1208,12 @@ export default function ReaderPage({
             onRemove={() => handleRemoveTranslation(phraseTarget.anchorIdx)}
           />
         )}
+
+      <SelectionBubble
+        store={dragStore}
+        fontFamily={fontFamily}
+        fontSize={readerSettings.fontSize}
+      />
 
       {wordPopupTarget && (
         <WordPopup

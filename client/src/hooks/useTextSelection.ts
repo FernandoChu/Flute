@@ -8,6 +8,44 @@ export interface PhraseSelection {
   allTokenIndices: number[];
 }
 
+/** A phrase that is being selected with a finger */
+interface Drag {
+  /** Where the finger is, in the window */
+  x: number;
+  y: number;
+  /** The selected text: the word at the end that moves, and what's around it */
+  before: string;
+  word: string;
+  after: string;
+  /** Dragging towards the start of the text, so the first word moves */
+  backwards: boolean;
+  /** Back at the word where it started, so letting go selects nothing */
+  cancels: boolean;
+}
+
+/** Outside of React state, because the finger moves more often than the page
+ * can render */
+function createDragStore() {
+  let drag: Drag | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => drag,
+    set(next: Drag | null) {
+      if (next === drag) return;
+      drag = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export type DragStore = ReturnType<typeof createDragStore>;
+
 function getTokenElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>("[data-token-idx]"),
@@ -36,6 +74,7 @@ export function useTextSelection(
   onHoldWord: (element: HTMLElement) => void,
 ) {
   const [phrasePopup, setPhrasePopup] = useState<PhraseSelection | null>(null);
+  const [dragStore] = useState(createDragStore);
   const hoveredTokenIdxRef = useRef<number>(-1);
   const dragStartIdx = useRef<number | null>(null);
   const isDragging = useRef(false);
@@ -46,7 +85,10 @@ export function useTextSelection(
     timer: number;
     /** Held for long enough, so moving selects text */
     selecting: boolean;
+    /** Dragged to another word, even if it's back at the first one now */
     dragged: boolean;
+    /** The word or space that the finger is on */
+    idx: number | null;
   } | null>(null);
 
   const TRAILING_PUNCT = /^[.?!…。！？]+$/;
@@ -128,6 +170,26 @@ export function useTextSelection(
     finalizeSelection(container);
   }
 
+  /** The selected text, for showing it next to the finger */
+  function describeSelection(
+    container: HTMLElement,
+    backwards: boolean,
+  ): Omit<Drag, "x" | "y" | "cancels"> {
+    const tokens = getTokenElements(container).filter((el) =>
+      el.classList.contains("phrase-selected"),
+    );
+    const isWord = (el: HTMLElement) => el.hasAttribute("data-word-token");
+    const at = backwards ? tokens.findIndex(isWord) : tokens.findLastIndex(isWord);
+    const textOf = (els: HTMLElement[]) =>
+      els.map((el) => el.textContent ?? "").join("");
+    return {
+      before: textOf(tokens.slice(0, Math.max(at, 0))).trimStart(),
+      word: tokens[at]?.textContent ?? "",
+      after: textOf(tokens.slice(at + 1)).trimEnd(),
+      backwards,
+    };
+  }
+
   useEffect(() => () => window.clearTimeout(hold.current?.timer), []);
 
   useEffect(() => {
@@ -181,6 +243,7 @@ export function useTextSelection(
       window.clearTimeout(hold.current?.timer);
       if (hold.current?.selecting) clearHighlightFrom(container!);
       hold.current = null;
+      dragStore.set(null);
     }
 
     function onTouchStart(e: TouchEvent) {
@@ -196,10 +259,17 @@ export function useTextSelection(
           if (!hold.current || startIdx === null) return;
           hold.current.selecting = true;
           applyHighlight(container!, startIdx, startIdx);
+          dragStore.set({
+            x: clientX,
+            y: clientY,
+            ...describeSelection(container!, false),
+            cancels: false,
+          });
           navigator.vibrate?.(10);
         }, HOLD_MS),
         selecting: false,
         dragged: false,
+        idx: startIdx,
       };
     }
 
@@ -213,9 +283,23 @@ export function useTextSelection(
       }
       e.preventDefault(); // Don't scroll
       const idx = tokenIdxOf(document.elementFromPoint(clientX, clientY));
-      if (idx === null) return;
-      if (idx !== h.startIdx) h.dragged = true;
-      if (h.dragged) applyHighlight(container!, h.startIdx!, idx);
+      if (idx !== null && idx !== h.idx) {
+        h.idx = idx;
+        applyHighlight(container!, h.startIdx!, idx);
+        const words = container!.querySelectorAll(
+          ".phrase-selected[data-word-token]",
+        ).length;
+        h.dragged ||= words > 1;
+        dragStore.set({
+          x: clientX,
+          y: clientY,
+          ...describeSelection(container!, idx < h.startIdx!),
+          cancels: h.dragged && words < 2,
+        });
+        return;
+      }
+      const drag = dragStore.get();
+      if (drag) dragStore.set({ ...drag, x: clientX, y: clientY });
     }
 
     function onTouchEnd(e: TouchEvent) {
@@ -223,6 +307,7 @@ export function useTextSelection(
       if (!h) return;
       window.clearTimeout(h.timer);
       hold.current = null;
+      dragStore.set(null);
       if (h.selecting) {
         e.preventDefault(); // Don't click as well
         if (h.dragged) {
@@ -261,5 +346,11 @@ export function useTextSelection(
     };
   });
 
-  return { phrasePopup, closePhrasePopup, selectPhrase, hoveredTokenIdxRef };
+  return {
+    phrasePopup,
+    closePhrasePopup,
+    selectPhrase,
+    hoveredTokenIdxRef,
+    dragStore,
+  };
 }
