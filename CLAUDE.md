@@ -61,6 +61,10 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 3. Word click → popup with status/translation/notes; changes go to the API, then the returned word updates the local store
 4. Phrase selection → sentence translation via translation provider
 
+### Packaging
+- **Docker**: `Dockerfile`, `docker-compose.yml`
+- **Nix**: `flake.nix`, with the package, NixOS module and a virtual machine test in `nix/`. New files must be added to git before Nix can see them. When `bun.lock` changes, update the two hashes in `nix/package.nix` (see the comment there), then run `nix flake check`
+
 ## Database
 
 SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
@@ -71,7 +75,8 @@ Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, K
 
 Requires `.env` in `server/` with:
 - `DATABASE_FILE` — optional, the SQLite file (default `data/flute.db`)
-- `ENCRYPTION_KEY` — for API key encryption
+- `ENCRYPTION_KEY`, or `ENCRYPTION_KEY_FILE` — for API key encryption
 - `PORT` — server port (default 3001)
+- `HOST` — optional, only accept connections to this address
 - `UPLOADS_DIR` — optional, where lesson audio is stored (default `uploads/`)
 - `MONTHLY_{TRANSLATION,TTS}_CHARS_{PER_USER,TOTAL}` — optional monthly character limits (see `.env.example`)

@@ -19,7 +19,9 @@ import ttsRoutes from "./routes/tts.js";
 import progressRoutes from "./routes/progress.js";
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = Number(process.env.PORT || 3001);
+// All addresses, unless set
+const HOST = process.env.HOST || undefined;
 
 // Take the visitor's address, and whether they use HTTPS, from a reverse proxy
 // on this machine or network. The login limits and cookies depend on them.
@@ -62,6 +64,6 @@ app.get("*", (_req, res, _next) => {
 // Global error handler
 app.use(errorHandler);
 
-app.listen(PORT, () => {
+app.listen({ port: PORT, host: HOST }, () => {
   console.log(`Server running on port ${PORT}`);
 });

@@ -41,6 +41,31 @@ Keep a copy of the `ENCRYPTION_KEY` in `.env` too: without it, the saved API key
 
 Put Flute behind a reverse proxy with HTTPS, such as Caddy, so that passwords aren't sent in plain text. If the proxy runs on the same machine, change the port in `docker-compose.yml` to `127.0.0.1:3001:3001`, so that Flute can only be reached through it.
 
+### NixOS
+
+The flake has a package and a NixOS module. Add it to your inputs:
+```nix
+inputs.flute = {
+  url = "github:FernandoChu/Flute";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+Then import the module in your configuration:
+```nix
+imports = [ inputs.flute.nixosModules.default ];
+
+services.flute = {
+  enable = true;
+  # A file with the output of `openssl rand -hex 32`, for example from sops-nix
+  encryptionKeyFile = config.sops.secrets.flute.path;
+};
+
+services.caddy.virtualHosts."flute.example.com".extraConfig = ''
+  reverse_proxy localhost:3001
+'';
+```
+Create your account with `sudo flute-user <username>`. The database and audio are in `/var/lib/flute`; stop the service before copying them. The other options are described in `nix/module.nix`.
+
 ### Updating from a version with Postgres
 
 Flute used to have a Postgres database and no passwords. After `git pull`, and before starting the new version:

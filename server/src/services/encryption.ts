@@ -1,15 +1,15 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 
 function getKey(): Buffer {
-  const key = process.env.ENCRYPTION_KEY;
-  if (!key || key.length === 0) {
-    throw new Error(
-      "ENCRYPTION_KEY environment variable is required for API key encryption",
-    );
+  const file = process.env.ENCRYPTION_KEY_FILE;
+  const key = file ? fs.readFileSync(file, "utf8").trim() : process.env.ENCRYPTION_KEY;
+  if (!key) {
+    throw new Error("Set ENCRYPTION_KEY or ENCRYPTION_KEY_FILE to encrypt API keys");
   }
   // Hash the key to ensure it's exactly 32 bytes
   return crypto.createHash("sha256").update(key).digest();

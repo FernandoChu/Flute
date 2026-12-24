@@ -5,6 +5,3 @@ dist/
 .DS_Store
 uploads/
 data/
-
-# Left over from older versions
-server/prisma/
