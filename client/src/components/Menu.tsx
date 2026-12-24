@@ -1,4 +1,10 @@
-import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 type MenuItem =
@@ -11,13 +17,17 @@ type MenuItem =
       disabled?: boolean;
     };
 
-/** A ⋯ button that opens a menu */
-export default function KebabMenu({
+/** A button that opens a menu: ⋯, unless it has children */
+export default function Menu({
   items,
+  heading,
+  children,
   label = "More",
   align = "right",
 }: {
   items: MenuItem[];
+  heading?: string;
+  children?: ReactNode;
   label?: string;
   align?: "left" | "right";
 }) {
@@ -110,8 +120,12 @@ export default function KebabMenu({
         aria-label={label}
         title={label}
         aria-expanded={open}
-        className="h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10"
-        style={{
+        className={
+          children
+            ? "sans flex cursor-pointer items-center gap-2.5 rounded-full border-0 bg-transparent p-0 text-ink-soft"
+            : "h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10"
+        }
+        style={children ? undefined : {
           borderRadius: 6,
           background: open ? "var(--paper-sunk)" : "transparent",
           border: "1px solid " + (open ? "var(--rule)" : "transparent"),
@@ -125,7 +139,7 @@ export default function KebabMenu({
           padding: 0,
         }}
       >
-        ⋯
+        {children ?? "⋯"}
       </button>
       {open &&
         createPortal(
@@ -149,6 +163,11 @@ export default function KebabMenu({
               visibility: position ? "visible" : "hidden",
             }}
           >
+            {heading && (
+              <div className="sans truncate border-b border-rule-soft px-2.5 pb-2 pt-1.5 text-[12px] text-ink-faint">
+                {heading}
+              </div>
+            )}
             {items.map((it, i) =>
               it === "sep" ? (
                 <div

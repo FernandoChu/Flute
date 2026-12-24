@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
+import Menu from "./Menu";
 import { useToast } from "./Toast";
 
 function FluteMark({ size = 26 }: { size?: number }) {
@@ -183,18 +184,25 @@ export default function NavBar({
 
         <div ref={readingToolsRef} className="contents" />
 
-        <button
-          onClick={() =>
-            logout().catch(() => toast("Couldn't sign out. Try again.", "error"))
-          }
-          title="Sign out"
-          className="sans flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-ink-soft"
+        <Menu
+          label="Account"
+          heading={`Signed in as ${username}`}
+          items={[
+            {
+              label: "Sign out",
+              onClick: () => {
+                logout().catch(() =>
+                  toast("Couldn't sign out. Try again.", "error"),
+                );
+              },
+            },
+          ]}
         >
           <span className="mono text-[11px] tracking-[0.05em] max-lg:hidden">{username}</span>
           <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-rule bg-accent-wash font-display text-[13px] font-semibold text-accent">
             {(username ?? "?").charAt(0).toUpperCase()}
           </span>
-        </button>
+        </Menu>
       </div>
     </header>
   );

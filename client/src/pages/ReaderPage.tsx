@@ -33,7 +33,7 @@ import SelectionBar from "../components/reader/SelectionBar";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
-import KebabMenu from "../components/KebabMenu";
+import Menu from "../components/Menu";
 import { TabBar } from "../components/NavBar";
 import EditLessonModal from "../components/EditLessonModal";
 import {
@@ -1018,7 +1018,7 @@ export default function ReaderPage({
               </div>
             </div>
             <div className="mt-1 max-sm:mt-0">
-              <KebabMenu
+              <Menu
                 label="Lesson menu"
                 items={[
                   { label: "Edit lesson", onClick: () => setShowEditModal(true) },

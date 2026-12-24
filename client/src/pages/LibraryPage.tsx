@@ -7,7 +7,7 @@ import { useToast } from "../components/Toast";
 import CreateCollectionModal from "../components/CreateCollectionModal";
 import CreateLessonModal from "../components/CreateLessonModal";
 import EditLessonModal from "../components/EditLessonModal";
-import KebabMenu from "../components/KebabMenu";
+import Menu from "../components/Menu";
 import ModalOverlay from "../components/ModalOverlay";
 
 // ----------------------------------------------------------------------------
@@ -726,7 +726,7 @@ function CollectionDetail({
               + Add lesson
             </button>
           )}
-          <KebabMenu
+          <Menu
             items={[
               { label: "Add lesson…", onClick: onAddLesson },
               {
@@ -938,7 +938,7 @@ function CollectionDetail({
                     </div>
                   )}
                 </div>
-                <KebabMenu
+                <Menu
                   items={[
                     {
                       label: "Edit",
