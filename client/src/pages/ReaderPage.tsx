@@ -111,7 +111,7 @@ function PageProgressBar({
   }
 
   return (
-    <div style={{ margin: "26px 0 0" }}>
+    <div className={`mt-[26px] ${currentPage > 0 ? "max-sm:mt-1.5" : ""}`}>
       <div
         style={{
           display: "flex",
@@ -908,6 +908,8 @@ export default function ReaderPage({
 
   const readingMinutes = Math.max(1, Math.round(wordCount / 180));
 
+  const slim = currentPage > 0;
+
   return (
     <div
       style={{
@@ -938,9 +940,9 @@ export default function ReaderPage({
           minWidth: 0,
         }}
       >
-        {/* Breadcrumb / lesson header */}
+        {/* Breadcrumb / lesson header. Small on phones, after the first page. */}
         <div
-          className="px-12 pt-7 max-sm:px-5 max-sm:pt-5"
+          className={`px-12 pt-7 max-sm:px-5 ${slim ? "max-sm:pt-2" : "max-sm:pt-5"}`}
           style={{
             maxWidth: 1100,
             width: "100%",
@@ -948,17 +950,12 @@ export default function ReaderPage({
           }}
         >
           <div
-            className="mono"
+            className={`mono mb-2.5 flex flex-wrap items-center gap-2.5 ${slim ? "max-sm:hidden" : ""}`}
             style={{
               fontSize: 10,
               letterSpacing: "0.14em",
               color: "var(--ink-faint)",
               textTransform: "uppercase",
-              marginBottom: 10,
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              flexWrap: "wrap",
             }}
           >
             <Link
@@ -983,19 +980,12 @@ export default function ReaderPage({
             />
           </div>
 
-          <div className="flex items-start gap-3">
-            <div
-              className="min-w-0 flex-1"
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                gap: 18,
-                flexWrap: "wrap",
-                rowGap: 6,
-              }}
-            >
+          <div
+            className={`flex items-start gap-3 ${slim ? "max-sm:items-center" : ""}`}
+          >
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[18px] gap-y-1.5">
               <h1
-                className="display page-title-small"
+                className={`display page-title-small ${slim ? "max-sm:max-w-full max-sm:truncate max-sm:text-[17px]!" : ""}`}
                 style={{
                   margin: 0,
                   fontWeight: 500,
@@ -1006,7 +996,7 @@ export default function ReaderPage({
                 {lessonData.title}
               </h1>
               <div
-                className="mono"
+                className={`mono ${slim && !generateTts.isPending ? "max-sm:hidden" : ""}`}
                 style={{
                   fontSize: 11,
                   color: "var(--ink-faint)",
