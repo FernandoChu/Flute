@@ -77,20 +77,30 @@ function ToastNotification({
 
   return (
     <div
-      className="sans pointer-events-auto flex max-w-[380px] cursor-pointer items-center justify-between gap-3 rounded-lg border border-rule bg-paper-deep px-3.5 py-2.5 text-[13px] shadow-[var(--shadow-lg)] [animation:fadeIn_0.2s_ease-out]"
-      onClick={() => onDismiss(item.id)}
+      className="sans pointer-events-auto flex max-w-[380px] items-center gap-1 rounded-lg border border-rule bg-paper-deep py-1 pl-3.5 pr-1 text-[13px] shadow-[var(--shadow-lg)] [animation:fadeIn_0.2s_ease-out]"
       style={{ color }}
     >
-      {item.message}
+      <span className="min-w-0 flex-1 py-1.5 pr-2 [overflow-wrap:anywhere]">
+        {item.message}
+      </span>
       {item.action && (
-        // The toast closes itself, as this is a click on it too
         <button
-          onClick={item.action.onClick}
-          className="-my-1.5 -mr-2 min-h-9 shrink-0 cursor-pointer rounded border-0 bg-transparent px-2.5 font-semibold text-inherit underline underline-offset-2"
+          onClick={() => {
+            item.action!.onClick();
+            onDismiss(item.id);
+          }}
+          className="min-h-9 shrink-0 cursor-pointer rounded border-0 bg-transparent px-2.5 font-semibold text-inherit underline underline-offset-2 pointer-coarse:min-h-11"
         >
           {item.action.label}
         </button>
       )}
+      <button
+        onClick={() => onDismiss(item.id)}
+        aria-label="Close message"
+        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-[18px] leading-none text-ink-faint hover:text-ink pointer-coarse:h-11 pointer-coarse:w-11"
+      >
+        ×
+      </button>
     </div>
   );
 }
