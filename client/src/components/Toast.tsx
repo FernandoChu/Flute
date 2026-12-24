@@ -69,7 +69,7 @@ function ToastNotification({
     return () => clearTimeout(timer);
   }, [item.id, item.action, onDismiss]);
 
-  const bg = {
+  const color = {
     success: "var(--success)",
     error: "var(--accent)",
     info: "var(--ink)",
@@ -77,9 +77,9 @@ function ToastNotification({
 
   return (
     <div
-      className="sans pointer-events-auto flex max-w-[380px] cursor-pointer items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-[13px] text-paper shadow-[var(--shadow-lg)] [animation:fadeIn_0.2s_ease-out]"
+      className="sans pointer-events-auto flex max-w-[380px] cursor-pointer items-center justify-between gap-3 rounded-lg border border-rule bg-paper-deep px-3.5 py-2.5 text-[13px] shadow-[var(--shadow-lg)] [animation:fadeIn_0.2s_ease-out]"
       onClick={() => onDismiss(item.id)}
-      style={{ background: bg }}
+      style={{ color }}
     >
       {item.message}
       {item.action && (
