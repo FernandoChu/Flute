@@ -20,7 +20,10 @@ import TokenizedText from "../components/reader/TokenizedText";
 import WordPopup from "../components/reader/WordPopup";
 import SelectionBar from "../components/reader/SelectionBar";
 import AudioPlayer from "../components/reader/AudioPlayer";
-import ReaderSettingsPanel from "../components/reader/ReaderSettingsPanel";
+import ReadingControls from "../components/reader/ReadingControls";
+import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
+import KebabMenu from "../components/KebabMenu";
+import { TabBar } from "../components/NavBar";
 import EditLessonModal from "../components/EditLessonModal";
 import {
   useReaderSettings,
@@ -275,7 +278,7 @@ function LessonSelector({
 }
 
 
-function useGenerateTts(lessonId: string) {
+function useGenerateTts(lessonId: string, onError: (err: unknown) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
@@ -285,18 +288,28 @@ function useGenerateTts(lessonId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lesson", lessonId] });
     },
+    onError,
   });
 }
 
 /** Shown above a word or phrase while its translation loads */
 const PENDING = "\u2026";
 
-export default function ReaderPage({ lessonId }: { lessonId: string }) {
+export default function ReaderPage({
+  lessonId,
+  toolsSlot,
+}: {
+  lessonId: string;
+  /** The place for reading controls in the bar at the top */
+  toolsSlot: HTMLElement | null;
+}) {
   const [popup, setPopup] = useState<{
     term: string;
     element: HTMLElement;
   } | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showAudioDialog, setShowAudioDialog] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(false);
   const [wordPopupTarget, setWordPopupTarget] = useState<{
     term: string;
     element: HTMLElement;
@@ -330,13 +343,13 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     new Map(),
   );
   const { settings: readerSettings } = useReaderSettings();
-  const generateTts = useGenerateTts(lessonId);
   const { toast } = useToast();
   const showError = useCallback(
     (err: unknown) =>
       toast(err instanceof Error ? err.message : "Something went wrong", "error"),
     [toast],
   );
+  const generateTts = useGenerateTts(lessonId, showError);
 
   const { data: lesson, isLoading } = useQuery({
     queryKey: ["lesson", lessonId],
@@ -392,7 +405,6 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     goPrev,
     goToPage,
     perPage,
-    setPerPage,
   } = useReaderPagination(fullText, initialPage);
 
   // Persist page changes. Nothing is saved until the stored page has been
@@ -592,6 +604,15 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     goPrev();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [goPrev, closePhrasePopup]);
+
+  const handleGoToPage = useCallback(
+    (n: number) => {
+      closePhrasePopup();
+      goToPage(n);
+      window.scrollTo({ top: 0 });
+    },
+    [goToPage, closePhrasePopup],
+  );
 
   // Finishing a page marks its remaining new words as known
   const handleDone = useCallback(() => {
@@ -794,39 +815,24 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
     return n;
   }, [page?.text]);
 
-  if (isLoading) {
-    return (
-      <div
-        className="mono"
-        style={{
-          padding: "80px 48px",
-          textAlign: "center",
-          color: "var(--ink-faint)",
-          fontSize: 12,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-        }}
-      >
-        Loading lesson…
-      </div>
-    );
-  }
-
   if (!lesson?.data) {
     return (
-      <div
-        className="mono"
-        style={{
-          padding: "80px 48px",
-          textAlign: "center",
-          color: "var(--ink-faint)",
-          fontSize: 12,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-        }}
-      >
-        Lesson not found
-      </div>
+      <>
+        <div
+          className="mono"
+          style={{
+            padding: "80px 48px",
+            textAlign: "center",
+            color: "var(--ink-faint)",
+            fontSize: 12,
+            letterSpacing: "0.12em",
+            textTransform: "uppercase",
+          }}
+        >
+          {isLoading ? "Loading lesson…" : "Lesson not found"}
+        </div>
+        <TabBar />
+      </>
     );
   }
 
@@ -865,16 +871,18 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
       }}
       data-status-viz={readerSettings.statusViz}
     >
-      <ReaderSettingsPanel
-        perPage={perPage}
-        onPerPageChange={setPerPage}
-        hasAudio={!!lessonData.audioUrl}
-        isGenerating={generateTts.isPending}
-        generateError={generateTts.isError ? (generateTts.error as Error) : null}
-        onGenerateAudio={() => generateTts.mutate()}
+      <ReadingControls
+        toolsSlot={toolsSlot}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onGoToPage={handleGoToPage}
         translationsShown={showTranslations}
         onToggleTranslations={handleToggleTranslations}
-        onClearTranslations={handleClearTranslations}
+        onClearTranslations={
+          persistedTranslations.size > 0 ? handleClearTranslations : undefined
+        }
+        appearanceOpen={showAppearance}
+        onAppearanceOpenChange={setShowAppearance}
       />
 
       <div
@@ -929,62 +937,64 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
             />
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "baseline",
-              gap: 18,
-              flexWrap: "wrap",
-              rowGap: 6,
-            }}
-          >
-            <h1
-              className="display page-title-small"
-              style={{
-                margin: 0,
-                fontWeight: 500,
-                letterSpacing: "-0.02em",
-                color: "var(--ink)",
-              }}
-            >
-              {lessonData.title}
-            </h1>
+          <div className="flex items-start gap-3">
             <div
-              className="mono"
+              className="min-w-0 flex-1"
               style={{
-                fontSize: 11,
-                color: "var(--ink-faint)",
-                letterSpacing: "0.06em",
+                display: "flex",
+                alignItems: "baseline",
+                gap: 18,
+                flexWrap: "wrap",
+                rowGap: 6,
               }}
             >
-              {wordCount.toLocaleString()} words · ~{readingMinutes} min
-            </div>
-            <button
-              onClick={() => setShowEditModal(true)}
-              title="Edit lesson"
-              className="btn btn-ghost"
-              style={{
-                marginLeft: "auto",
-                padding: "6px 10px",
-                color: "var(--ink-faint)",
-              }}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                style={{ width: 16, height: 16 }}
+              <h1
+                className="display page-title-small"
+                style={{
+                  margin: 0,
+                  fontWeight: 500,
+                  letterSpacing: "-0.02em",
+                  color: "var(--ink)",
+                }}
               >
-                <path d="M2.695 14.763l-1.262 3.154a.5.5 0 0 0 .65.65l3.155-1.262a4 4 0 0 0 1.343-.885L17.5 5.5a2.121 2.121 0 0 0-3-3L3.58 13.42a4 4 0 0 0-.885 1.343z" />
-              </svg>
-            </button>
+                {lessonData.title}
+              </h1>
+              <div
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  color: "var(--ink-faint)",
+                  letterSpacing: "0.06em",
+                }}
+              >
+                {wordCount.toLocaleString()} words · ~{readingMinutes} min
+                {generateTts.isPending && " · generating audio…"}
+              </div>
+            </div>
+            <div className="mt-1 max-sm:mt-0">
+              <KebabMenu
+                label="Lesson menu"
+                items={[
+                  { label: "Edit lesson", onClick: () => setShowEditModal(true) },
+                  {
+                    label: generateTts.isPending
+                      ? "Generating audio…"
+                      : lessonData.audioUrl
+                        ? "Regenerate audio…"
+                        : "Generate audio…",
+                    disabled: generateTts.isPending,
+                    onClick: () => setShowAudioDialog(true),
+                  },
+                ]}
+              />
+            </div>
           </div>
 
           <PageProgressBar
             currentPage={currentPage}
             totalPages={totalPages}
             pageFraction={0.5}
-            onGoToPage={goToPage}
+            onGoToPage={handleGoToPage}
           />
         </div>
 
@@ -1003,17 +1013,17 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
 
         {/* Reader body */}
         <div
-          className="px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
+          className="reader-column px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
+          data-beside-panel={showAppearance || undefined}
           style={{
+            "--col": colMax,
             maxWidth: colMax,
-            width: "100%",
-            margin: "0 auto",
             fontFamily: bodyFont,
             fontSize: `${readerSettings.fontSize}px`,
             lineHeight: readerSettings.lineHeight,
             color: "var(--ink)",
             position: "relative",
-          }}
+          } as React.CSSProperties}
         >
           <div
             ref={textContainerRef}
@@ -1115,6 +1125,13 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
           </div>
         </div>
       </div>
+
+      {showAudioDialog && (
+        <GenerateAudioDialog
+          onClose={() => setShowAudioDialog(false)}
+          onGenerate={() => generateTts.mutate()}
+        />
+      )}
 
       {showEditModal && (
         <EditLessonModal

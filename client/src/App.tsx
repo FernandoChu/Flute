@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Route, Switch } from "wouter";
+import { useEffect, useState } from "react";
+import { Route, Switch, useRoute } from "wouter";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage, { CollectionPage } from "./pages/LibraryPage";
 import ReaderPage from "./pages/ReaderPage";
@@ -22,6 +22,8 @@ const THEME_COLORS: Record<Theme, string> = {
 export default function App() {
   const { isLoggedIn, username } = useAuth();
   const { settings } = useReaderSettings();
+  const [readingTools, setReadingTools] = useState<HTMLElement | null>(null);
+  const [isReading] = useRoute("/reader/:lessonId");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -41,8 +43,9 @@ export default function App() {
       className={`min-h-screen ${isLoggedIn ? "pb-[var(--bottom-bar)]" : ""}`}
       style={{ background: "var(--paper)", color: "var(--ink)" }}
     >
-      {isLoggedIn && <NavBar />}
-      {isLoggedIn && <TabBar />}
+      {isLoggedIn && <NavBar readingToolsRef={setReadingTools} />}
+      {/* The reader has a bar of its own */}
+      {isLoggedIn && !isReading && <TabBar />}
       <Switch>
         <Route path="/login" component={LoginPage} />
         <Route path="/">
@@ -78,7 +81,11 @@ export default function App() {
         <Route path="/reader/:lessonId">
           {(params) => (
             <ProtectedRoute>
-              <ReaderPage key={params.lessonId} lessonId={params.lessonId} />
+              <ReaderPage
+                key={params.lessonId}
+                lessonId={params.lessonId}
+                toolsSlot={readingTools}
+              />
             </ProtectedRoute>
           )}
         </Route>

@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "./Toast";
@@ -133,14 +134,19 @@ export function TabBar() {
   );
 }
 
-export default function NavBar() {
+export default function NavBar({
+  readingToolsRef,
+}: {
+  /** Where the reader puts its controls */
+  readingToolsRef: Ref<HTMLDivElement>;
+}) {
   const { username, logout } = useAuth();
   const { toast } = useToast();
   const [location, navigate] = useLocation();
 
   return (
     <header className="hidden sm:block sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
-      <div className="mx-auto flex h-[58px] max-w-[1400px] items-center gap-7 px-8">
+      <div className="mx-auto flex h-[58px] max-w-[1400px] items-center gap-7 px-8 max-lg:gap-3 max-lg:px-5">
         <button
           onClick={() => navigate("/")}
           className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-ink"
@@ -158,7 +164,7 @@ export default function NavBar() {
               <button
                 key={n.key}
                 onClick={() => navigate(n.href)}
-                className="sans relative cursor-pointer rounded-md border-0 bg-transparent px-3.5 py-2 text-[13px] tracking-[0.005em]"
+                className="sans relative cursor-pointer rounded-md border-0 bg-transparent px-3.5 py-2 text-[13px] max-lg:px-2.5 tracking-[0.005em]"
                 style={{
                   fontWeight: active ? 600 : 450,
                   color: active ? "var(--ink)" : "var(--ink-soft)",
@@ -166,7 +172,7 @@ export default function NavBar() {
               >
                 {n.label}
                 {active && (
-                  <span className="absolute -bottom-0.5 left-[14px] right-[14px] h-0.5 rounded-[2px] bg-ink" />
+                  <span className="absolute inset-x-3.5 -bottom-0.5 h-0.5 max-lg:inset-x-2.5 rounded-[2px] bg-ink" />
                 )}
               </button>
             );
@@ -175,6 +181,8 @@ export default function NavBar() {
 
         <div className="flex-1" />
 
+        <div ref={readingToolsRef} className="contents" />
+
         <button
           onClick={() =>
             logout().catch(() => toast("Couldn't sign out. Try again.", "error"))
@@ -182,7 +190,7 @@ export default function NavBar() {
           title="Sign out"
           className="sans flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-ink-soft"
         >
-          <span className="mono text-[11px] tracking-[0.05em]">{username}</span>
+          <span className="mono text-[11px] tracking-[0.05em] max-lg:hidden">{username}</span>
           <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full border border-rule bg-accent-wash font-display text-[13px] font-semibold text-accent">
             {(username ?? "?").charAt(0).toUpperCase()}
           </span>

@@ -6,7 +6,10 @@ import { useToast } from "../components/Toast";
 import { useAuth } from "../hooks/useAuth";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
-import { useReaderSettings } from "../hooks/useReaderSettings";
+import AppearanceSample from "../components/settings/AppearanceSample";
+import ReadingAppearance, {
+  ReadingAppearanceTitle,
+} from "../components/ReadingAppearance";
 
 interface ApiKeyInfo {
   id: string;
@@ -826,133 +829,16 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "keybindings", label: "Keybindings" },
 ];
 
-const THEME_SWATCHES: {
-  key: "paper" | "sepia" | "dark";
-  label: string;
-  swatchBg: string;
-  swatchInk: string;
-}[] = [
-  {
-    key: "paper",
-    label: "Paper",
-    swatchBg: "oklch(0.982 0.008 85)",
-    swatchInk: "oklch(0.22 0.01 60)",
-  },
-  {
-    key: "sepia",
-    label: "Sepia",
-    swatchBg: "oklch(0.955 0.025 75)",
-    swatchInk: "oklch(0.28 0.03 45)",
-  },
-  {
-    key: "dark",
-    label: "Dark",
-    swatchBg: "oklch(0.19 0.008 60)",
-    swatchInk: "oklch(0.92 0.008 75)",
-  },
-];
-
 function AppearanceSection() {
-  const { settings, update } = useReaderSettings();
   return (
     <>
-      <Row
-        label="Theme"
-        sub="Applies across the whole app. Sepia warms the page; Dark is low-contrast study mode."
-      >
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          {THEME_SWATCHES.map((t) => {
-            const active = settings.theme === t.key;
-            return (
-              <button
-                key={t.key}
-                onClick={() => update("theme", t.key)}
-                className="sans"
-                style={{
-                  padding: 0,
-                  background: "transparent",
-                  border:
-                    "1px solid " + (active ? "var(--ink)" : "var(--rule)"),
-                  borderRadius: 10,
-                  cursor: "pointer",
-                  overflow: "hidden",
-                  textAlign: "left",
-                  width: 150,
-                  boxShadow: active
-                    ? "0 0 0 2px var(--paper), 0 0 0 3px var(--ink)"
-                    : "none",
-                }}
-              >
-                <div
-                  style={{
-                    height: 64,
-                    background: t.swatchBg,
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "center",
-                    padding: "0 14px",
-                    gap: 4,
-                    borderBottom: "1px solid var(--rule)",
-                  }}
-                >
-                  <div
-                    style={{
-                      height: 3,
-                      width: "70%",
-                      background: t.swatchInk,
-                      borderRadius: 1,
-                      opacity: 0.85,
-                    }}
-                  />
-                  <div
-                    style={{
-                      height: 3,
-                      width: "90%",
-                      background: t.swatchInk,
-                      borderRadius: 1,
-                      opacity: 0.5,
-                    }}
-                  />
-                  <div
-                    style={{
-                      height: 3,
-                      width: "55%",
-                      background: t.swatchInk,
-                      borderRadius: 1,
-                      opacity: 0.5,
-                    }}
-                  />
-                </div>
-                <div
-                  style={{
-                    padding: "10px 14px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: 13,
-                    fontWeight: active ? 600 : 500,
-                    color: "var(--ink)",
-                  }}
-                >
-                  {t.label}
-                  {active && (
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: 10,
-                        color: "var(--accent)",
-                        letterSpacing: "0.1em",
-                      }}
-                    >
-                      ACTIVE
-                    </span>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+      <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-10 pb-7 max-lg:grid-cols-1 max-lg:gap-7">
+        <div>
+          <ReadingAppearanceTitle />
+          <ReadingAppearance className="mt-4" />
         </div>
-      </Row>
+        <AppearanceSample />
+      </div>
 
       <Row
         label="Accent color"

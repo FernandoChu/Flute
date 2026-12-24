@@ -14,6 +14,7 @@ export interface ReaderSettings {
   statusViz: StatusViz;
   bodyFont: BodyFont;
   colWidth: ColWidth;
+  paragraphsPerPage: number;
 }
 
 const STORAGE_KEY = "readerSettings";
@@ -27,6 +28,7 @@ const DEFAULTS: ReaderSettings = {
   statusViz: "underline",
   bodyFont: "serif",
   colWidth: "wide",
+  paragraphsPerPage: 8,
 };
 
 let current: ReaderSettings = load();
@@ -34,9 +36,14 @@ let listeners = new Set<() => void>();
 
 function load(): ReaderSettings {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return { ...DEFAULTS };
-    return { ...DEFAULTS, ...JSON.parse(stored) };
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    // This used to be stored on its own
+    const perPage = Number(localStorage.getItem("readerParagraphsPerPage"));
+    return {
+      ...DEFAULTS,
+      ...(perPage >= 1 && { paragraphsPerPage: perPage }),
+      ...stored,
+    };
   } catch {
     return { ...DEFAULTS };
   }

@@ -443,6 +443,21 @@ select {
   }
 }
 
+/* The text, and where it goes while the panel with its settings is open */
+.reader-column {
+  width: 100%;
+  margin: 0 auto;
+}
+@media (width >= 64rem) {
+  .reader-column[data-beside-panel] {
+    /* The panel's left edge is 336px from the right, or 364px right of the
+       middle once the navigation bar has its full width */
+    --panel: max(304px, 50% - 396px);
+    width: calc(100% - 304px);
+    margin-right: max(var(--panel), (100% - var(--col)) / 2);
+  }
+}
+
 .page {
   padding: 36px 48px 48px;
 }

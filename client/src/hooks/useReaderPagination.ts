@@ -1,17 +1,6 @@
 import { useMemo, useState, useCallback, useEffect, useRef } from "react";
 import { tokenize } from "shared";
-
-const STORAGE_KEY = "readerParagraphsPerPage";
-const DEFAULT_PER_PAGE = 8;
-
-function loadPerPage(): number {
-  try {
-    const v = localStorage.getItem(STORAGE_KEY);
-    return Number(v) >= 1 ? Number(v) : DEFAULT_PER_PAGE;
-  } catch {
-    return DEFAULT_PER_PAGE;
-  }
-}
+import { useReaderSettings } from "./useReaderSettings";
 
 export interface PageData {
   text: string;
@@ -46,7 +35,8 @@ function paginate(fullText: string, perPage: number): PageData[] {
 
 export function useReaderPagination(fullText: string, initialPage?: number) {
   const [currentPage, setCurrentPage] = useState(initialPage ?? 0);
-  const [perPage, setPerPageRaw] = useState(loadPerPage);
+  const { paragraphsPerPage: perPage } = useReaderSettings().settings;
+  const [pagedBy, setPagedBy] = useState(perPage);
 
   // Apply initialPage once it's known (it arrives async from a query). We only
   // honor the *first* defined value so that user navigation isn't overwritten.
@@ -61,23 +51,19 @@ export function useReaderPagination(fullText: string, initialPage?: number) {
   const pages = useMemo(() => paginate(fullText, perPage), [fullText, perPage]);
   const totalPages = pages.length;
 
+  let safePage = currentPage;
+  if (pagedBy !== perPage) {
+    // The page size changed. Stay at the paragraph that was at the top.
+    const top = paginate(fullText, pagedBy)[currentPage]?.firstParagraph ?? 0;
+    const after = pages.findIndex((p) => p.firstParagraph > top);
+    safePage = after === -1 ? totalPages - 1 : after - 1;
+    setPagedBy(perPage);
+  }
   // Clamp current page
-  const safePage = Math.min(currentPage, totalPages - 1);
+  safePage = Math.min(safePage, totalPages - 1);
   if (safePage !== currentPage) setCurrentPage(safePage);
 
   const page = pages[safePage] ?? pages[0];
-
-  const setPerPage = useCallback(
-    (n: number) => {
-      setPerPageRaw(n);
-      localStorage.setItem(STORAGE_KEY, String(n));
-      // Stay at the paragraph that was at the top of the page
-      const next = paginate(fullText, n);
-      const after = next.findIndex((p) => p.firstParagraph > page.firstParagraph);
-      setCurrentPage(after === -1 ? next.length - 1 : after - 1);
-    },
-    [fullText, page.firstParagraph],
-  );
 
   const goNext = useCallback(() => {
     setCurrentPage((p) => Math.min(p + 1, totalPages - 1));
@@ -99,6 +85,5 @@ export function useReaderPagination(fullText: string, initialPage?: number) {
     goPrev,
     goToPage,
     perPage,
-    setPerPage,
   };
 }
