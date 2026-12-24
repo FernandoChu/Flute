@@ -4,20 +4,10 @@ interface ToastItem {
   id: number;
   message: string;
   type: "success" | "error" | "info";
-  action?: ToastAction;
-}
-
-interface ToastAction {
-  label: string;
-  onClick: () => void;
 }
 
 interface ToastContextValue {
-  toast: (
-    message: string,
-    type?: ToastItem["type"],
-    action?: ToastAction,
-  ) => void;
+  toast: (message: string, type?: ToastItem["type"]) => void;
 }
 
 const ToastContext = createContext<ToastContextValue>({ toast: () => {} });
@@ -31,13 +21,9 @@ let nextId = 0;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const toast = useCallback((message: string, type: ToastItem["type"] = "info", action?: ToastAction) => {
+  const toast = useCallback((message: string, type: ToastItem["type"] = "info") => {
     const id = nextId++;
-    setToasts((prev) => [
-      // Only the last thing that happened can be undone from here
-      ...(action ? prev.filter((t) => !t.action) : prev),
-      { id, message, type, action },
-    ]);
+    setToasts((prev) => [...prev, { id, message, type }]);
   }, []);
 
   const dismiss = useCallback((id: number) => {
@@ -65,9 +51,9 @@ function ToastNotification({
   onDismiss: (id: number) => void;
 }) {
   useEffect(() => {
-    const timer = setTimeout(() => onDismiss(item.id), item.action ? 8000 : 4000);
+    const timer = setTimeout(() => onDismiss(item.id), 4000);
     return () => clearTimeout(timer);
-  }, [item.id, item.action, onDismiss]);
+  }, [item.id, onDismiss]);
 
   const color = {
     success: "var(--success)",
@@ -83,17 +69,6 @@ function ToastNotification({
       <span className="min-w-0 flex-1 py-1.5 pr-2 [overflow-wrap:anywhere]">
         {item.message}
       </span>
-      {item.action && (
-        <button
-          onClick={() => {
-            item.action!.onClick();
-            onDismiss(item.id);
-          }}
-          className="min-h-9 shrink-0 cursor-pointer rounded border-0 bg-transparent px-2.5 font-semibold text-inherit underline underline-offset-2 pointer-coarse:min-h-11"
-        >
-          {item.action.label}
-        </button>
-      )}
       <button
         onClick={() => onDismiss(item.id)}
         aria-label="Close message"

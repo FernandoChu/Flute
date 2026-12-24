@@ -58,8 +58,8 @@ export interface MarkedWords {
   updated: string[];
 }
 
-/** Undo `markKnown` */
-export async function unmarkKnown(changed: MarkedWords): Promise<void> {
+/** Undo `markKnown`. Returns how many words are new again. */
+export async function unmarkKnown(changed: MarkedWords): Promise<number> {
   const { data } = await apiFetch<{ data: { deleted: Word[]; reset: Word[] } }>(
     "/words/unmark-known",
     { method: "POST", body: JSON.stringify(changed) },
@@ -69,6 +69,7 @@ export async function unmarkKnown(changed: MarkedWords): Promise<void> {
     store.removeWords(data.deleted.filter(inLanguage));
     store.setWords(data.reset.filter(inLanguage));
   }
+  return data.deleted.length + data.reset.length;
 }
 
 export interface WordChanges {

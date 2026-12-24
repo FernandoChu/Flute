@@ -7,13 +7,19 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-type MenuItem =
+export type MenuItem =
   | "sep"
+  | {
+      /** Text about what was just done */
+      note: string;
+    }
   | {
       label: string;
       shortcut?: string;
       danger?: boolean;
       onClick?: () => void;
+      /** Leave the menu open, to show the result */
+      keepOpen?: boolean;
       disabled?: boolean;
     };
 
@@ -22,12 +28,14 @@ export default function Menu({
   items,
   heading,
   children,
+  onClose,
   label = "More",
   align = "right",
 }: {
   items: MenuItem[];
   heading?: string;
   children?: ReactNode;
+  onClose?: () => void;
   label?: string;
   align?: "left" | "right";
 }) {
@@ -106,6 +114,12 @@ export default function Menu({
     };
   }, [open]);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (open) return () => onCloseRef.current?.();
+  }, [open]);
+
   return (
     <div
       style={{ position: "relative" }}
@@ -178,13 +192,21 @@ export default function Menu({
                     margin: "4px 0",
                   }}
                 />
+              ) : "note" in it ? (
+                <div
+                  key={i}
+                  role="status"
+                  className="sans flex items-center px-2.5 py-[7px] text-[13px] text-ink-soft pointer-coarse:min-h-11"
+                >
+                  {it.note}
+                </div>
               ) : (
                 <button
                   key={i}
                   disabled={it.disabled}
                   onClick={() => {
                     it.onClick?.();
-                    setOpen(false);
+                    if (!it.keepOpen) setOpen(false);
                   }}
                   className="sans pointer-coarse:min-h-11"
                   style={{

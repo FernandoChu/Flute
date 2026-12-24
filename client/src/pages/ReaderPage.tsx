@@ -17,7 +17,6 @@ import {
 import { apiFetch } from "../lib/api";
 import { useToast } from "../components/Toast";
 import {
-  unmarkKnown,
   useWordStatuses,
   type WordChanges,
 } from "../hooks/useWordStatuses";
@@ -33,7 +32,7 @@ import SelectionBar from "../components/reader/SelectionBar";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
-import Menu from "../components/Menu";
+import Menu, { type MenuItem } from "../components/Menu";
 import { TabBar } from "../components/NavBar";
 import EditLessonModal from "../components/EditLessonModal";
 import {
@@ -45,6 +44,12 @@ import {
   useReaderPagination,
   type SavedPlace,
 } from "../hooks/useReaderPagination";
+import {
+  dismissUndone,
+  rememberMarked,
+  undoLastMarked,
+  useLastMarked,
+} from "../hooks/useLastMarked";
 import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useSpeech } from "../hooks/useSpeech";
 
@@ -581,6 +586,8 @@ export default function ReaderPage({
     );
   }, []);
 
+  const lastMarked = useLastMarked();
+
   const lastPhraseRef = useRef<string | null>(null);
   const playTtsText = useSpeech(
     lesson?.data.collection.sourceLanguage?.code,
@@ -614,15 +621,8 @@ export default function ReaderPage({
     const words = [...mapWordsToSentences(page.text)]
       .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
       .map(([term, contextSentence]) => ({ term, contextSentence }));
-    markKnown(words).then((changed) => {
-      const count = changed.created.length + changed.updated.length;
-      if (count === 0) return;
-      toast(`${count} ${count === 1 ? "word" : "words"} marked known`, "info", {
-        label: "Undo",
-        onClick: () => unmarkKnown(changed).catch(showError),
-      });
-    }, showError);
-  }, [page.text, getWord, markKnown, showError, toast]);
+    markKnown(words).then(rememberMarked, showError);
+  }, [page.text, getWord, markKnown, showError]);
 
   const handleNextPage = useCallback(() => {
     handleDone();
@@ -866,6 +866,27 @@ export default function ReaderPage({
 
   const slim = currentPage > 0;
 
+  // Turning a page marks words as known without a message, as it happens often
+  const undoItems: MenuItem[] = [];
+  if (lastMarked?.state === "undone") {
+    undoItems.push({
+      note:
+        lastMarked.count === 0
+          ? "These words were changed since"
+          : lastMarked.count === 1
+            ? "✓ 1 word is new again"
+            : `✓ ${lastMarked.count} words are new again`,
+    });
+  } else if (lastMarked) {
+    undoItems.push({
+      label: `Undo ${lastMarked.count} ${lastMarked.count === 1 ? "word" : "words"} marked known`,
+      disabled: lastMarked.state === "undoing",
+      keepOpen: true,
+      onClick: () => undoLastMarked().catch(showError),
+    });
+  }
+  if (undoItems.length > 0) undoItems.push("sep");
+
   return (
     <div
       style={{
@@ -966,7 +987,9 @@ export default function ReaderPage({
             <div className="mt-1 max-sm:mt-0">
               <Menu
                 label="Lesson menu"
+                onClose={dismissUndone}
                 items={[
+                  ...undoItems,
                   { label: "Edit lesson", onClick: () => setShowEditModal(true) },
                   {
                     label: generateTts.isPending
