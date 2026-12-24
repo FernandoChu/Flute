@@ -86,6 +86,13 @@ export default function MultipleChoiceReview({
   });
 
   const hasSentence = !!item.word.contextSentence;
+  const pronounceButton = (
+    <PronounceButton
+      key={item.word.id}
+      term={item.word.term}
+      langCode={item.word.language.code}
+    />
+  );
 
   return (
     <div>
@@ -130,28 +137,26 @@ export default function MultipleChoiceReview({
               sentence={item.word.contextSentence!}
               term={item.word.term}
             />
+            <span className="ml-2 mt-1 inline-block align-middle">
+              {pronounceButton}
+            </span>
           </p>
         ) : (
-          <div
-            className="display"
-            style={{
-              fontSize: "clamp(36px, 10vw, 56px)",
-              overflowWrap: "anywhere",
-              fontWeight: 500,
-              color: "var(--ink)",
-              letterSpacing: "-0.02em",
-            }}
-          >
-            {item.word.term}
+          <div className="term-row">
+            <div
+              className="display col-start-2"
+              style={{
+                fontSize: "clamp(36px, 10vw, 56px)",
+                fontWeight: 500,
+                color: "var(--ink)",
+                letterSpacing: "-0.02em",
+              }}
+            >
+              {item.word.term}
+            </div>
+            {pronounceButton}
           </div>
         )}
-        <div className="mt-5">
-          <PronounceButton
-            key={item.word.id}
-            term={item.word.term}
-            langCode={item.word.language.code}
-          />
-        </div>
       </div>
 
       <div style={{ display: "grid", gap: 10 }}>

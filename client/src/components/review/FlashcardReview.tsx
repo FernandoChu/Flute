@@ -356,10 +356,10 @@ export default function FlashcardReview({
           </div>
         ) : (
           <div className="m-auto w-full text-center">
-            <div className="display mb-4 text-[64px] max-sm:text-[42px] break-words font-medium leading-none tracking-[-0.025em] text-ink">
-              {item.word.term}
-            </div>
-            <div className="mb-5">
+            <div className="term-row mb-6">
+              <div className="display col-start-2 text-[64px] max-sm:text-[42px] font-medium leading-none tracking-[-0.025em] text-ink">
+                {item.word.term}
+              </div>
               <PronounceButton
                 key={item.word.id}
                 term={item.word.term}
