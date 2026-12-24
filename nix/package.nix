@@ -49,7 +49,7 @@ let
 
   buildModules = fetchModules {
     name = "build-modules";
-    hash = "sha256-UeypC6zQQB0vFS4uh6Cgv78OhXypZvjP/mYZ9l1Ngzw=";
+    hash = "sha256-sq8Gqp/lYFnoTX+XgYY/KY39izFI4ds1BG5m/oXw+uI=";
   };
   runtimeModules = fetchModules {
     name = "runtime-modules";

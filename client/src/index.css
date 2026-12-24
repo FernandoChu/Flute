@@ -45,10 +45,10 @@
     0 2px 0 oklch(0.88 0.01 75 / 0.5);
 
   /* Type */
-  --font-display: "Fraunces", "Georgia", serif;
-  --font-body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
-  --font-sans: "Inter Tight", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Fraunces Variable", "Georgia", serif;
+  --font-body: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter Tight Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   --radius-sm: 4px;
   --radius: 6px;
@@ -149,10 +149,10 @@
   --color-accent-wash: var(--accent-wash);
   --color-success: var(--success);
 
-  --font-display: "Fraunces", Georgia, serif;
-  --font-body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
-  --font-sans: "Inter Tight", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-body: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter Tight Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 
 * {

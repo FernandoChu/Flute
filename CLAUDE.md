@@ -43,7 +43,7 @@ Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, servic
 - **Migrations**: in `server/drizzle/`, applied when the database is opened. The first one uses `IF NOT EXISTS`, because older databases were made by Prisma
 - **Translation**: Provider pattern (`src/services/translation/`) — factory returns Google or DeepL provider based on user's stored API key. Keys encrypted with AES-256-GCM via `encryption.ts`
 - **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
-- **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting
+- **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting. `review.service.ts` saves ratings, with the schedule from before the last one in `previous`, to undo it
 - **File parsing**: `file-parser.ts` handles .txt, .epub (chapters→lessons), .srt
 - **Authorization**: `assertOwnership(userId, resource, resourceId)` checks collection/lesson ownership
 
@@ -56,6 +56,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 - **Phones**: below Tailwind's `sm`, `TabBar` replaces the navigation at the top, and `ReadingControls` replaces those tabs in the reader. Anything fixed to the bottom has to stay above `--bottom-bar`. Inline styles can't have breakpoints, so use classes for layout. Classes in `index.css` override Tailwind's
 - **Reading position**: `useReadingPosition` saves which word is at the top of the view, as a character offset in the lesson, so it holds for any font, screen and page size
 - **Reading appearance**: `ReadingAppearance` has the settings that all lessons share (`useReaderSettings`), for the reader and the settings page. What concerns one lesson goes in the menu next to its title
+- **Fonts**: from `@fontsource-variable` packages, imported in `main.tsx`, so that nothing is loaded from other servers
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`
 

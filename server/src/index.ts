@@ -56,6 +56,14 @@ app.use("/api", (_req, res) => {
 // Serve client build in production
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.join(__dirname, "../../client/dist");
+// Scripts, styles and fonts have a hash in their name, so they never change
+app.use(
+  "/assets",
+  express.static(path.join(clientDist, "assets"), {
+    immutable: true,
+    maxAge: "1y",
+  }),
+);
 app.use(express.static(clientDist));
 app.get("*", (_req, res, _next) => {
   res.sendFile(path.join(clientDist, "index.html"));
