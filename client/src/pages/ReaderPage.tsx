@@ -1,4 +1,11 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import {
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+} from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
 import {
@@ -34,7 +41,11 @@ import {
   FONT_FAMILY_FOR_BODY_FONT,
   COL_WIDTH_VAR,
 } from "../hooks/useReaderSettings";
-import { useReaderPagination } from "../hooks/useReaderPagination";
+import {
+  useReaderPagination,
+  type SavedPlace,
+} from "../hooks/useReaderPagination";
+import { useReadingPosition } from "../hooks/useReadingPosition";
 
 interface SiblingLesson {
   id: string;
@@ -62,11 +73,14 @@ function PageProgressBar({
   currentPage,
   totalPages,
   pageFraction,
+  lessonFraction,
   onGoToPage,
 }: {
   currentPage: number;
   totalPages: number;
+  /** How much of the page, and of the lesson, comes before what's in view */
   pageFraction: number;
+  lessonFraction: number;
   onGoToPage: (n: number) => void;
 }) {
   if (totalPages <= 1) {
@@ -95,12 +109,6 @@ function PageProgressBar({
       </div>
     );
   }
-
-  const overallFraction =
-    totalPages === 0
-      ? 0
-      : (currentPage + Math.min(Math.max(pageFraction, 0), 1)) / totalPages;
-  const pct = Math.round(overallFraction * 100);
 
   return (
     <div style={{ margin: "26px 0 0" }}>
@@ -131,16 +139,13 @@ function PageProgressBar({
             letterSpacing: "0.08em",
           }}
         >
-          {pct}% through
+          {Math.floor(lessonFraction * 100)}% through
         </div>
       </div>
       <div style={{ display: "flex", gap: 3, height: 4 }}>
         {Array.from({ length: totalPages }).map((_, i) => {
           const read = i < currentPage;
           const current = i === currentPage;
-          const fillPct = Math.round(
-            Math.min(Math.max(pageFraction, 0), 1) * 100,
-          );
           return (
             <button
               key={i}
@@ -149,7 +154,11 @@ function PageProgressBar({
               style={{
                 flex: 1,
                 height: "100%",
-                background: read ? "var(--ink)" : "var(--rule-soft)",
+                background: read
+                  ? "var(--ink)"
+                  : current
+                    ? "color-mix(in oklch, var(--accent) 35%, var(--paper))"
+                    : "var(--rule-soft)",
                 border: 0,
                 padding: 0,
                 borderRadius: 1,
@@ -163,7 +172,7 @@ function PageProgressBar({
                   style={{
                     position: "absolute",
                     inset: 0,
-                    width: `${fillPct}%`,
+                    width: `${pageFraction * 100}%`,
                     background: "var(--accent)",
                     borderRadius: 1,
                   }}
@@ -364,36 +373,36 @@ export default function ReaderPage({
   const { data: progressData } = useQuery({
     queryKey: progressKey,
     queryFn: () =>
-      apiFetch<{ data: { currentPage: number } | null }>(
-        `/lessons/${lessonId}/progress`,
-      ),
+      apiFetch<{ data: SavedPlace | null }>(`/lessons/${lessonId}/progress`),
+    // After that, the lesson may have been read further on another device
+    gcTime: 60_000,
   });
   // undefined while the lesson or its progress is still loading (without the
   // text there is only one page to restore to); once resolved, treat a missing
-  // row as page 0 so the "touch on open" effect below still fires for fresh
+  // row as the start so the "touch on open" effect below still fires for fresh
   // lessons and the library banner picks them up.
   // When the user opened this lesson via the in-reader dropdown (`?fresh=1`),
-  // force page 0 regardless of any stored progress.
-  const initialPage = !lesson
+  // start over regardless of any stored progress.
+  const lessonStart: SavedPlace = { currentPage: 0, position: 0 };
+  const savedPlace = !lesson
     ? undefined
     : startFreshRef.current
-      ? 0
-      : progressData
-        ? (progressData.data?.currentPage ?? 0)
-        : undefined;
+      ? lessonStart
+      : progressData && (progressData.data ?? lessonStart);
 
   const queryClient = useQueryClient();
   const saveProgress = useMutation({
-    mutationFn: (currentPage: number) =>
+    mutationFn: (place: SavedPlace) =>
       apiFetch(`/lessons/${lessonId}/progress`, {
         method: "PUT",
-        body: JSON.stringify({ currentPage }),
+        body: JSON.stringify(place),
+        keepalive: true, // Also when the app is being closed
       }),
-    // Send one at a time, so the last page turned to is the one that's kept
+    // Send one at a time, so the last place is the one that's kept
     scope: { id: `lesson-progress-${lessonId}` },
-    onMutate: (currentPage) => {
-      // Reopening the lesson restores the page from this cache
-      queryClient.setQueryData(progressKey, { data: { currentPage } });
+    onMutate: (place) => {
+      // Reopening the lesson restores the place from this cache
+      queryClient.setQueryData(progressKey, { data: place });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["progress-recent"] });
@@ -403,30 +412,56 @@ export default function ReaderPage({
   const fullText = lesson?.data.textContent ?? "";
   const {
     page,
+    initialPage,
     currentPage,
     totalPages,
     goNext,
     goPrev,
     goToPage,
     perPage,
-  } = useReaderPagination(fullText, initialPage);
+  } = useReaderPagination(fullText, savedPlace);
 
-  // Persist page changes. Nothing is saved until the stored page has been
+  // The place that is in view, and has been saved
+  const [position, setPosition] = useState(0);
+  const savePlace = useCallback(
+    (position: number) => {
+      setPosition(position);
+      saveProgress.mutate({ currentPage, position });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentPage],
+  );
+  const scrollToPosition = useReadingPosition(
+    textContainerRef,
+    page,
+    position,
+    savePlace,
+  );
+
+  // Persist page changes. Nothing is saved until the stored place has been
   // restored, so that opening a lesson can't reset its progress. The first save
   // also marks this lesson as the most recent.
   const lastSavedRef = useRef<number | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (initialPage === undefined) return; // wait for progress to load
     if (lastSavedRef.current === currentPage) return;
-    if (
-      lastSavedRef.current === null &&
-      currentPage !== Math.min(initialPage, totalPages - 1)
-    )
-      return;
+    let start = page.start;
+    if (lastSavedRef.current === null) {
+      if (currentPage !== Math.min(initialPage, totalPages - 1)) return;
+      start = Math.max(start, savedPlace?.position ?? 0);
+      scrollToPosition(start);
+    }
     lastSavedRef.current = currentPage;
-    saveProgress.mutate(currentPage);
+    savePlace(start);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentPage, initialPage, totalPages]);
+
+  // Keep the place while these change
+  const { fontSize, lineHeight, bodyFont, colWidth, textAlign } = readerSettings;
+  useLayoutEffect(() => {
+    if (position > page.start) scrollToPosition(position);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontSize, lineHeight, bodyFont, colWidth, textAlign]);
 
   const languageId = lesson?.data.collection.sourceLanguageId ?? null;
 
@@ -868,8 +903,8 @@ export default function ReaderPage({
   const nextLesson =
     currentIdx < lessons.length - 1 ? lessons[currentIdx + 1] : null;
 
-  const bodyFont = FONT_FAMILY_FOR_BODY_FONT[readerSettings.bodyFont];
-  const colMax = COL_WIDTH_VAR[readerSettings.colWidth];
+  const fontFamily = FONT_FAMILY_FOR_BODY_FONT[bodyFont];
+  const colMax = COL_WIDTH_VAR[colWidth];
 
   const readingMinutes = Math.max(1, Math.round(wordCount / 180));
 
@@ -1004,7 +1039,11 @@ export default function ReaderPage({
           <PageProgressBar
             currentPage={currentPage}
             totalPages={totalPages}
-            pageFraction={0.5}
+            pageFraction={Math.min(
+              Math.max(position - page.start, 0) / (page.text.length || 1),
+              1,
+            )}
+            lessonFraction={position / (fullText.length || 1)}
             onGoToPage={handleGoToPage}
           />
         </div>
@@ -1029,7 +1068,7 @@ export default function ReaderPage({
           style={{
             "--col": colMax,
             maxWidth: colMax,
-            fontFamily: bodyFont,
+            fontFamily,
             fontSize: `${readerSettings.fontSize}px`,
             lineHeight: readerSettings.lineHeight,
             color: "var(--ink)",

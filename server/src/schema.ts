@@ -133,6 +133,8 @@ export const lessonProgress = sqliteTable(
       .notNull()
       .references(() => lessons.id, CASCADE),
     currentPage: integer("current_page").notNull().default(0),
+    /** The first character in view, counted from the start of the lesson */
+    position: integer("position"),
     openedAt: timestamp("opened_at").notNull().$defaultFn(now).$onUpdateFn(now),
   },
   (t) => [

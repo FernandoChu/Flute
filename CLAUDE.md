@@ -54,6 +54,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 - **Auth state**: `useAuth` hook; `lib/current-user.ts` keeps the username in localStorage to choose which pages to show, synced across tabs
 - **Touch**: `lib/touch.ts` tells whether the last press was a finger. Then `useTextSelection` selects phrases by holding and dragging, and `SelectionBar` replaces the keyboard shortcuts
 - **Phones**: below Tailwind's `sm`, `TabBar` replaces the navigation at the top, and `ReadingControls` replaces those tabs in the reader. Anything fixed to the bottom has to stay above `--bottom-bar`. Inline styles can't have breakpoints, so use classes for layout. Classes in `index.css` override Tailwind's
+- **Reading position**: `useReadingPosition` saves which word is at the top of the view, as a character offset in the lesson, so it holds for any font, screen and page size
 - **Reading appearance**: `ReadingAppearance` has the settings that all lessons share (`useReaderSettings`), for the reader and the settings page. What concerns one lesson goes in the menu next to its title
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`

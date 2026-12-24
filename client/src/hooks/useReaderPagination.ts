@@ -5,6 +5,8 @@ import { useReaderSettings } from "./useReaderSettings";
 export interface PageData {
   text: string;
   tokenOffset: number;
+  /** Where the page starts, in characters from the start of the lesson */
+  start: number;
   firstParagraph: number;
 }
 
@@ -17,14 +19,16 @@ function paginate(fullText: string, perPage: number): PageData[] {
   let nonEmptyCount = 0;
   let firstParagraph = 0;
   let tokenOffset = 0;
+  let start = 0;
 
   for (let i = 0; i < paragraphs.length; i++) {
     if (paragraphs[i].trim()) nonEmptyCount++;
     if (nonEmptyCount >= perPage || i === paragraphs.length - 1) {
       const text = paragraphs.slice(firstParagraph, i + 1).join("\n");
-      pages.push({ text, tokenOffset, firstParagraph });
+      pages.push({ text, tokenOffset, start, firstParagraph });
       // Keeps token indices unique across pages
       tokenOffset += tokenize(text).length;
+      start += text.length + 1;
       firstParagraph = i + 1;
       nonEmptyCount = 0;
     }
@@ -33,9 +37,27 @@ function paginate(fullText: string, perPage: number): PageData[] {
   return pages;
 }
 
-export function useReaderPagination(fullText: string, initialPage?: number) {
-  const [currentPage, setCurrentPage] = useState(initialPage ?? 0);
+/** Where a lesson was left. The position is more precise, but may be missing. */
+export interface SavedPlace {
+  currentPage: number;
+  position: number | null;
+}
+
+/** `savedPlace` is undefined until it's known. */
+export function useReaderPagination(fullText: string, savedPlace?: SavedPlace) {
   const { paragraphsPerPage: perPage } = useReaderSettings().settings;
+  const pages = useMemo(() => paginate(fullText, perPage), [fullText, perPage]);
+  const totalPages = pages.length;
+
+  // The number of the saved page depends on the paragraphs per page, which can
+  // have been different then, or on another device
+  const position = savedPlace?.position;
+  const initialPage =
+    position == null
+      ? savedPlace?.currentPage
+      : pages.findLastIndex((p) => p.start <= position);
+
+  const [currentPage, setCurrentPage] = useState(initialPage ?? 0);
   const [pagedBy, setPagedBy] = useState(perPage);
 
   // Apply initialPage once it's known (it arrives async from a query). We only
@@ -47,9 +69,6 @@ export function useReaderPagination(fullText: string, initialPage?: number) {
     appliedInitialRef.current = true;
     if (initialPage > 0) setCurrentPage(initialPage);
   }, [initialPage]);
-
-  const pages = useMemo(() => paginate(fullText, perPage), [fullText, perPage]);
-  const totalPages = pages.length;
 
   let safePage = currentPage;
   if (pagedBy !== perPage) {
@@ -79,6 +98,7 @@ export function useReaderPagination(fullText: string, initialPage?: number) {
 
   return {
     page,
+    initialPage,
     currentPage: safePage,
     totalPages,
     goNext,

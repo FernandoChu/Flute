@@ -25,7 +25,7 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
 router.put(
   "/lessons/:id/progress",
   async (
-    req: Request<{ id: string }, unknown, { currentPage?: number }>,
+    req: Request<{ id: string }, unknown, { currentPage?: unknown; position?: unknown }>,
     res: Response,
     next: NextFunction,
   ) => {
@@ -33,18 +33,19 @@ router.put(
       const lessonId = req.params.id;
       assertOwnership(req.user.id, "lesson", lessonId);
 
-      const raw = req.body?.currentPage;
-      const currentPage =
+      const parse = (raw: unknown) =>
         typeof raw === "number" && Number.isFinite(raw) && raw >= 0
           ? Math.floor(raw)
-          : 0;
+          : null;
+      const currentPage = parse(req.body?.currentPage) ?? 0;
+      const position = parse(req.body?.position);
 
       const progress = db
         .insert(lessonProgress)
-        .values({ userId: req.user.id, lessonId, currentPage })
+        .values({ userId: req.user.id, lessonId, currentPage, position })
         .onConflictDoUpdate({
           target: [lessonProgress.userId, lessonProgress.lessonId],
-          set: { currentPage, openedAt: new Date() },
+          set: { currentPage, position, openedAt: new Date() },
         })
         .returning()
         .get();
