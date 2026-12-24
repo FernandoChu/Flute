@@ -175,7 +175,7 @@ export default function DictionarySettings() {
             className="mono"
             style={{
               fontSize: 11,
-              color: "oklch(0.4 0.12 150)",
+              color: "var(--success)",
               letterSpacing: "0.04em",
             }}
           >

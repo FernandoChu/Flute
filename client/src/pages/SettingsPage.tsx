@@ -251,7 +251,7 @@ function LangSection({
             className="mono"
             style={{
               fontSize: 11,
-              color: "oklch(0.4 0.12 150)",
+              color: "var(--success)",
               letterSpacing: "0.04em",
             }}
           >
@@ -332,7 +332,7 @@ function TranslationProviderSection({
                   style={{
                     marginLeft: 10,
                     fontSize: 10,
-                    color: "oklch(0.4 0.12 150)",
+                    color: "var(--success)",
                     letterSpacing: "0.08em",
                     textTransform: "uppercase",
                   }}
@@ -588,7 +588,7 @@ function TtsSection({
                   style={{
                     marginLeft: 10,
                     fontSize: 10,
-                    color: "oklch(0.4 0.12 150)",
+                    color: "var(--success)",
                     letterSpacing: "0.08em",
                     textTransform: "uppercase",
                   }}
@@ -790,7 +790,7 @@ function TtsSection({
                 className="mono"
                 style={{
                   fontSize: 11,
-                  color: "oklch(0.4 0.12 150)",
+                  color: "var(--success)",
                   letterSpacing: "0.04em",
                 }}
               >
@@ -858,7 +858,7 @@ function AppearanceSection() {
             className="mono"
             style={{ fontSize: 12, color: "var(--ink-soft)" }}
           >
-            Ink-red · oklch(0.52 0.14 28)
+            Ink-red
           </div>
         </div>
       </Row>

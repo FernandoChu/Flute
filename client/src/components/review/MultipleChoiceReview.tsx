@@ -204,7 +204,7 @@ export default function MultipleChoiceReview({
             marginTop: 16,
             fontSize: 12,
             letterSpacing: "0.06em",
-            color: correct ? "oklch(0.4 0.12 150)" : "var(--accent)",
+            color: correct ? "var(--success)" : "var(--accent)",
           }}
         >
           {correct

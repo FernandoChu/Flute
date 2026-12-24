@@ -158,7 +158,7 @@ function CoverArt({
         <div style={{ width: 20, height: 2, background: p.ink }} />
         <div
           className="mono"
-          style={{ fontSize: 8, letterSpacing: "0.2em", opacity: 0.6 }}
+          style={{ fontSize: 8, letterSpacing: "0.2em", opacity: 0.85 }}
         >
           FLUTE · {langCode.toUpperCase()}
         </div>

@@ -48,7 +48,7 @@ function SortIndicator({
   sortDir: string;
 }) {
   if (field !== sortBy)
-    return <span className="ml-1 text-ink-ghost">{"↕"}</span>;
+    return <span className="ml-1 text-ink-faint">{"↕"}</span>;
   return (
     <span className="ml-1 text-ink">{sortDir === "asc" ? "▲" : "▼"}</span>
   );

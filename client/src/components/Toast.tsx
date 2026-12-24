@@ -70,7 +70,7 @@ function ToastNotification({
   }, [item.id, item.action, onDismiss]);
 
   const bg = {
-    success: "oklch(0.5 0.12 150)",
+    success: "var(--success)",
     error: "var(--accent)",
     info: "var(--ink)",
   }[item.type];
