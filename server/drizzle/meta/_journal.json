@@ -15,6 +15,13 @@
       "when": 1798084188063,
       "tag": "0001_reading_position",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798084528109,
+      "tag": "0002_undo_rating",
+      "breakpoints": true
     }
   ]
 }

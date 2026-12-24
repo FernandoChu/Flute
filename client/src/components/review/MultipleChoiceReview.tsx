@@ -31,6 +31,8 @@ export default function MultipleChoiceReview({
   const [selected, setSelected] = useState<string | null>(null);
   const [correct, setCorrect] = useState(false);
 
+  const timerRef = useRef<number | undefined>(undefined);
+
   const correctAnswer = item.word.translation || "?";
 
   useEffect(() => {
@@ -55,11 +57,10 @@ export default function MultipleChoiceReview({
 
     return () => {
       cancelled = true;
+      // Undoing a rating can replace a card that was just answered
+      clearTimeout(timerRef.current);
     };
   }, [item.word.id, correctAnswer]);
-
-  const timerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   const handleSelect = (choice: string) => {
     if (selected) return;

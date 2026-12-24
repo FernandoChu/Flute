@@ -161,6 +161,20 @@ export const words = sqliteTable(
   (t) => [unique("words_user_id_language_id_term_key").on(t.userId, t.languageId, t.term)],
 );
 
+/** JSON has no dates, so they are strings */
+export interface PreviousReview {
+  due: string;
+  stability: number;
+  difficulty: number;
+  elapsedDays: number;
+  scheduledDays: number;
+  reps: number;
+  lapses: number;
+  state: number;
+  learningSteps: number;
+  lastReview: string | null;
+}
+
 export const wordReviews = sqliteTable("word_reviews", {
   id: uuid(),
   wordId: text("word_id")
@@ -177,6 +191,8 @@ export const wordReviews = sqliteTable("word_reviews", {
   state: integer("state").notNull().default(0),
   learningSteps: integer("learning_steps").notNull().default(0),
   lastReview: timestamp("last_review"),
+  /** The columns above, before the last rating. For undoing it. */
+  previous: text("previous", { mode: "json" }).$type<PreviousReview>(),
 });
 
 export const dictionaryUrls = sqliteTable("dictionary_urls", {

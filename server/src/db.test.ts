@@ -14,6 +14,7 @@ const { collections, languages, lessons, sessions, users, wordReviews, words } =
   await import("./schema");
 const { withUsageLimit } = await import("./services/usage/usage.service");
 const { createWord, markNewWordsKnown, unmarkKnown, updateWord, batchUpdateStatus } = await import("./services/word.service");
+const { rateReview, undoRating } = await import("./services/review.service");
 const { createSession, findSession, deleteSession, SESSION_LIFETIME } = await import("./services/session");
 
 let userId: string;
@@ -166,6 +167,27 @@ describe("words", () => {
         .get()!.n;
     expect(since(createdAt)).toBe(1);
     expect(since(new Date(createdAt.getTime() + 1))).toBe(0);
+  });
+});
+
+describe("ratings", () => {
+  it("can be undone, once", () => {
+    const { id } = createWord({ userId, languageId, term: "kaart", status: 1 });
+    const review = () => db.select().from(wordReviews).where(eq(wordReviews.wordId, id)).get()!;
+    const fresh = review();
+
+    const first = rateReview(fresh, 3);
+    expect(first).toMatchObject({ reps: 1, id: fresh.id });
+    expect(first.lastReview).toBeInstanceOf(Date);
+    const second = rateReview(first, 4);
+    expect(second.due.getTime()).toBeGreaterThan(first.due.getTime());
+
+    // Exactly as it was, dates included
+    expect(undoRating(second)).toEqual({ ...first, previous: null });
+    expect(undoRating(review())).toBeNull();
+
+    // The very first rating
+    expect(undoRating(rateReview({ ...fresh }, 1))).toEqual(fresh);
   });
 });
 

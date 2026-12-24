@@ -9,11 +9,10 @@ import { languages, wordReviews, words } from "../schema.js";
 import {
   Rating,
   dbToCard,
-  cardToDb,
-  scheduleReview,
   previewRatings,
   formatInterval,
 } from "../services/srs.service.js";
+import { rateReview, undoRating } from "../services/review.service.js";
 import { getUserProvider } from "../services/translation/user-provider.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
 
@@ -131,16 +130,7 @@ router.post(
         return;
       }
 
-      const card = dbToCard(review.card);
-      const result = scheduleReview(card, Number(rating) as Grade);
-      const dbData = cardToDb(result.card);
-
-      const updated = db
-        .update(wordReviews)
-        .set(dbData)
-        .where(eq(wordReviews.wordId, wordId))
-        .returning()
-        .get();
+      const updated = rateReview(review.card, Number(rating) as Grade);
       const word = db
         .select({
           id: words.id,
@@ -155,10 +145,37 @@ router.post(
       res.json({
         data: {
           review: { ...updated, word },
-          nextDue: result.card.due,
-          interval: formatInterval(result.card.due),
+          nextDue: updated.due,
+          interval: formatInterval(updated.due),
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// POST /api/reviews/:wordId/undo — take back the last rating
+router.post(
+  "/:wordId/undo",
+  async (req: Request<{ wordId: string }>, res: Response, next: NextFunction) => {
+    try {
+      const review = findReview(req.params.wordId);
+      if (!review) {
+        res.status(404).json({ error: { message: "Review not found" } });
+        return;
+      }
+      if (review.userId !== req.user.id) {
+        res.status(403).json({ error: { message: "Forbidden" } });
+        return;
+      }
+
+      const restored = undoRating(review.card);
+      if (!restored) {
+        res.status(409).json({ error: { message: "There is no rating to undo" } });
+        return;
+      }
+      res.json({ data: restored });
     } catch (err) {
       next(err);
     }

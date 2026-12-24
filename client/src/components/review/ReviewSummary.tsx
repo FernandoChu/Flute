@@ -2,6 +2,8 @@ interface ReviewSummaryProps {
   stats: { again: number; hard: number; good: number; easy: number };
   onClose: () => void;
   onRestart: () => void;
+  /** Takes back the last rating, and returns to its card */
+  onUndo?: () => void;
 }
 
 const BUCKETS = [
@@ -15,6 +17,7 @@ export default function ReviewSummary({
   stats,
   onClose,
   onRestart,
+  onUndo,
 }: ReviewSummaryProps) {
   const total = stats.again + stats.hard + stats.good + stats.easy;
 
@@ -54,6 +57,11 @@ export default function ReviewSummary({
         <button onClick={onClose} className="btn sans">
           Done
         </button>
+        {onUndo && (
+          <button onClick={onUndo} className="btn btn-ghost sans">
+            Undo last rating
+          </button>
+        )}
       </div>
     </div>
   );

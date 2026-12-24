@@ -1,0 +1,1 @@
+ALTER TABLE `word_reviews` ADD `previous` text;

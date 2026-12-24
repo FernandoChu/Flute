@@ -38,6 +38,8 @@ const STATUS_BUTTONS: { key: number; short: string; hue: string }[] = [
 
 interface FlashcardReviewProps {
   item: ReviewItem;
+  /** Show the answer right away, because it was already seen */
+  startFlipped: boolean;
   onRate: (rating: number) => void;
   onUpdate: (edits: WordEdits) => Promise<void>;
 }
@@ -75,6 +77,7 @@ const RATINGS = [
 
 export default function FlashcardReview({
   item,
+  startFlipped,
   onRate,
   onUpdate,
 }: FlashcardReviewProps) {
@@ -99,10 +102,10 @@ export default function FlashcardReview({
   const [sentenceTranslating, setSentenceTranslating] = useState(false);
   const sentenceFetchRef = useRef<string | null>(null);
 
-  // Start each card on its front
+  // Start each card on its front, usually
   useEffect(() => {
     let cancelled = false;
-    setFlipped(false);
+    setFlipped(startFlipped);
     setSentenceRevealed(false);
     setPreview(null);
     setEditing(false);
@@ -116,6 +119,7 @@ export default function FlashcardReview({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.word.id]);
 
   // Also runs after saving an edit, which must not flip the card back

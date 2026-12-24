@@ -80,7 +80,18 @@ export default function ReviewPage() {
   const started = session !== null;
   const [currentIdx, setCurrentIdx] = useState(0);
   const [finished, setFinished] = useState(false);
-  const [stats, setStats] = useState({ again: 0, hard: 0, good: 0, easy: 0 });
+  // The rating of each card before the current one
+  const [ratings, setRatings] = useState<number[]>([]);
+  const timesRated = (rating: number) =>
+    ratings.filter((r) => r === rating).length;
+  const stats = {
+    again: timesRated(1),
+    hard: timesRated(2),
+    good: timesRated(3),
+    easy: timesRated(4),
+  };
+  // The card that a rating was undone for
+  const [undoneIdx, setUndoneIdx] = useState<number | null>(null);
 
   const { data: languages } = useQuery({
     queryKey: ["languages"],
@@ -178,18 +189,8 @@ export default function ReviewPage() {
         isRatingRef.current = false;
       }
 
-      setStats((prev) => {
-        const key =
-          rating === 1
-            ? "again"
-            : rating === 2
-              ? "hard"
-              : rating === 3
-                ? "good"
-                : "easy";
-        return { ...prev, [key]: prev[key as keyof typeof prev] + 1 };
-      });
-
+      setRatings((prev) => [...prev, rating]);
+      setUndoneIdx(null);
       if (currentIdx + 1 < items.length) {
         setCurrentIdx((i) => i + 1);
       } else {
@@ -202,11 +203,46 @@ export default function ReviewPage() {
     [currentItem, currentIdx, items.length, queryClient, toast],
   );
 
+  const canUndo = ratings.length > 0;
+  const handleUndo = useCallback(async () => {
+    const lastIdx = ratings.length - 1;
+    const last = items[lastIdx];
+    if (!last || isRatingRef.current) return;
+
+    isRatingRef.current = true;
+    try {
+      await apiFetch(`/reviews/${last.word.id}/undo`, { method: "POST" });
+    } catch (err) {
+      toast((err as Error).message, "error");
+      return;
+    } finally {
+      isRatingRef.current = false;
+    }
+    setRatings((prev) => prev.slice(0, -1));
+    setCurrentIdx(lastIdx);
+    setUndoneIdx(lastIdx);
+    setFinished(false);
+  }, [ratings.length, items, toast]);
+
+  useEffect(() => {
+    if (!started) return;
+    const handleKey = (e: KeyboardEvent) => {
+      const { tagName } = e.target as HTMLElement;
+      if (tagName === "INPUT" || tagName === "TEXTAREA" || e.repeat) return;
+      if (e.altKey || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      e.preventDefault();
+      handleUndo();
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [started, handleUndo]);
+
   const handleStart = () => {
     setSession(Date.now());
     setCurrentIdx(0);
     setFinished(false);
-    setStats({ again: 0, hard: 0, good: 0, easy: 0 });
+    setRatings([]);
+    setUndoneIdx(null);
   };
 
   const handleClose = () => {
@@ -423,6 +459,7 @@ export default function ReviewPage() {
       >
         <ReviewSummary
           stats={stats}
+          onUndo={canUndo ? handleUndo : undefined}
           onRestart={handleStart}
           onClose={handleClose}
         />
@@ -513,7 +550,7 @@ export default function ReviewPage() {
           </h1>
         </div>
         <div
-          style={{ display: "flex", gap: 16, alignItems: "center" }}
+          style={{ display: "flex", gap: 10, alignItems: "center" }}
         >
           <div className="mono" style={{ fontSize: 11 }}>
             <div
@@ -538,10 +575,19 @@ export default function ReviewPage() {
           </div>
           <button
             className="btn sans"
+            onClick={handleUndo}
+            disabled={!canUndo}
+            title="Undo the last rating (Z)"
+            style={{ color: "var(--ink-faint)", fontSize: 12 }}
+          >
+            Undo
+          </button>
+          <button
+            className="btn sans"
             onClick={handleClose}
             style={{ color: "var(--ink-faint)", fontSize: 12 }}
           >
-            End session
+            End<span className="max-sm:hidden"> session</span>
           </button>
         </div>
       </div>
@@ -551,6 +597,7 @@ export default function ReviewPage() {
       {mode === "flashcard" ? (
         <FlashcardReview
           item={currentItem}
+          startFlipped={currentIdx === undoneIdx}
           onRate={handleRate}
           onUpdate={handleUpdate}
         />
