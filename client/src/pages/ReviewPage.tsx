@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { apiFetch } from "../lib/api";
+import { DUE_COUNT_KEY } from "../hooks/useDueCount";
 import { useToast } from "../components/Toast";
 import FlashcardReview from "../components/review/FlashcardReview";
 import MultipleChoiceReview from "../components/review/MultipleChoiceReview";
@@ -191,6 +192,7 @@ export default function ReviewPage() {
 
       setRatings((prev) => [...prev, rating]);
       setUndoneIdx(null);
+      queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
       if (currentIdx + 1 < items.length) {
         setCurrentIdx((i) => i + 1);
       } else {
@@ -218,11 +220,12 @@ export default function ReviewPage() {
     } finally {
       isRatingRef.current = false;
     }
+    queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
     setRatings((prev) => prev.slice(0, -1));
     setCurrentIdx(lastIdx);
     setUndoneIdx(lastIdx);
     setFinished(false);
-  }, [ratings.length, items, toast]);
+  }, [ratings.length, items, toast, queryClient]);
 
   useEffect(() => {
     if (!started) return;

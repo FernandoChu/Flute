@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
+import { useDueCount } from "../hooks/useDueCount";
 import Menu from "./Menu";
 import { useToast } from "./Toast";
 
@@ -98,19 +99,26 @@ function isActivePath(pathname: string, href: string, key: string): boolean {
   return pathname.startsWith(href);
 }
 
+const dueLabel = (due: number) =>
+  `Review, ${due} ${due === 1 ? "card" : "cards"} due`;
+const shortCount = (count: number) => (count > 99 ? "99+" : count);
+
 /** Navigation for phones, at the bottom of the screen */
 export function TabBar() {
   const [location] = useLocation();
+  const dueCount = useDueCount();
   return (
     <nav className="tab-bar fixed inset-x-0 bottom-0 z-40 flex h-[var(--bottom-bar)] border-t border-rule bg-paper-deep pb-[env(safe-area-inset-bottom)] sm:hidden">
       {NAV.map((n) => {
         const active = isActivePath(location, n.href, n.key);
+        const due = n.key === "review" ? dueCount : 0;
         return (
           <Link
             key={n.key}
             href={n.href}
             aria-current={active ? "page" : undefined}
-            className={`sans flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] no-underline ${
+            aria-label={due > 0 ? dueLabel(due) : undefined}
+            className={`sans relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] no-underline ${
               active ? "font-semibold text-accent" : "text-ink-soft"
             }`}
           >
@@ -128,6 +136,11 @@ export function TabBar() {
               <path d={n.icon} />
             </svg>
             {n.label}
+            {due > 0 && (
+              <span className="mono absolute left-1/2 top-1.5 ml-3.5 text-[10px] font-medium leading-none text-ink-soft">
+                {shortCount(due)}
+              </span>
+            )}
           </Link>
         );
       })}
@@ -144,6 +157,7 @@ export default function NavBar({
   const { username, logout } = useAuth();
   const { toast } = useToast();
   const [location, navigate] = useLocation();
+  const dueCount = useDueCount();
 
   return (
     <header className="hidden sm:block sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
@@ -161,9 +175,11 @@ export default function NavBar({
         <nav className="ml-3 flex gap-1">
           {NAV.map((n) => {
             const active = isActivePath(location, n.href, n.key);
+            const due = n.key === "review" ? dueCount : 0;
             return (
               <button
                 key={n.key}
+                aria-label={due > 0 ? dueLabel(due) : undefined}
                 onClick={() => navigate(n.href)}
                 className="sans relative cursor-pointer rounded-md border-0 bg-transparent px-3.5 py-2 text-[13px] max-lg:px-2.5 tracking-[0.005em]"
                 style={{
@@ -172,6 +188,11 @@ export default function NavBar({
                 }}
               >
                 {n.label}
+                {due > 0 && (
+                  <span className="mono ml-1.5 text-[11px] font-normal text-ink-faint">
+                    {shortCount(due)}
+                  </span>
+                )}
                 {active && (
                   <span className="absolute inset-x-3.5 -bottom-0.5 h-0.5 max-lg:inset-x-2.5 rounded-[2px] bg-ink" />
                 )}
