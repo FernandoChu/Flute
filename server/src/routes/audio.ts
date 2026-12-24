@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { SUPPORTED_AUDIO_TYPES } from "shared";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 import {
   AUDIO_DIR,
@@ -134,12 +134,15 @@ router.delete(
 );
 
 // GET /api/audio/:userId/:lessonId/:filename — stream audio
-// No auth middleware: <audio> elements can't set custom headers.
-// Security: paths are UUID-based and unpredictable; acceptable for self-hosted use.
 router.get(
   "/audio/:userId/:lessonId/:filename",
+  requireAuth,
   (req: Request<{ userId: string; lessonId: string; filename: string }>, res: Response, next: NextFunction) => {
     const { userId, lessonId, filename } = req.params;
+    if (userId !== req.user.id) {
+      res.status(404).json({ error: { message: "Audio file not found" } });
+      return;
+    }
 
     // Params are URL-decoded and may contain "../". With `root`, sendFile
     // refuses any path outside it. It also handles range requests.

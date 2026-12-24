@@ -11,7 +11,8 @@ The name Flute is to pay respect to Lute3, which stands for (Learning Using Text
 The recommended installation method is to run it using [docker](https://docs.docker.com/engine/install/). 
 - Download this repository.
 - Rename `.env.example` into `.env`, change the `ENCRYPTION_KEY` if wanted.
-- `cd` into the folder, install and run with `docker compose build --no-cache && docker compose up`. Open the app at http://localhost:3001.
+- `cd` into the folder, install and run with `docker compose build --no-cache && docker compose up -d`.
+- Create your account with `docker compose exec app npm run user -- <username>`. The same command changes the password of an existing account. Then log in at http://localhost:3001.
 - Create an account in DeepL and get an [api key](https://www.deepl.com/en/your-account/keys). Put it in the settings in Flute.
 - Create an account in Google Console, and then make a project. Get an [api key](https://console.cloud.google.com/apis/credentials) for `Cloud Text-to-Speech API`. Put it in the settings in Flute, and choose your preferred model and voice. I suggest the Chirp HD model for accuracy/price (roughly 15-20 hours of audio in the free tier).
   - WARNING: Unlike DeepL, Google Cloud can consume more tokens beyond the ones in the free tier and will charge you for this. Also, not all models have a free tier.
@@ -25,6 +26,34 @@ docker compose up -d
 ```
 
 To pause run `docker compose stop`, to re-start `docker compose up -d`.
+
+### Backups
+
+The database, `flute.db`, and the audio are all in the `data` volume. Stop Flute before copying it:
+```
+docker compose stop
+docker compose cp app:/data ./flute-backup
+docker compose start
+```
+Keep a copy of the `ENCRYPTION_KEY` in `.env` too: without it, the saved API keys can't be read.
+
+### Hosting it on the internet
+
+Put Flute behind a reverse proxy with HTTPS, such as Caddy, so that passwords aren't sent in plain text. If the proxy runs on the same machine, change the port in `docker-compose.yml` to `127.0.0.1:3001:3001`, so that Flute can only be reached through it.
+
+### Updating from a version with Postgres
+
+Flute used to have a Postgres database and no passwords. After `git pull`, and before starting the new version:
+```
+docker compose cp app:/app/uploads ./old-uploads      # keeps your audio
+docker compose build --no-cache
+docker compose --profile import run --rm import       # copies the database
+docker compose --profile import stop db
+docker compose up -d --remove-orphans
+docker compose cp ./old-uploads/. app:/data/uploads
+docker compose exec app npm run user -- <username>    # sets your password
+```
+The import only reads the old database, which stays in the `pgdata` volume until you delete it.
 
 ## Suggested usage flow
 

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { requireAuth } from "../middleware/auth.js";
 import { ttsRateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { decrypt } from "../services/encryption.js";
 import { getTtsProvider } from "../services/tts/factory.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";

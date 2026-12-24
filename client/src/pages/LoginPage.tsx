@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Redirect } from "wouter";
 import { useAuth } from "../hooks/useAuth";
-import { apiFetch } from "../lib/api";
 
 function FluteMark({ size = 30 }: { size?: number }) {
   return (
@@ -57,13 +55,8 @@ function FluteMark({ size = 30 }: { size?: number }) {
 export default function LoginPage() {
   const { isLoggedIn, login, isLoggingIn } = useAuth();
   const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-
-  const { data: users } = useQuery({
-    queryKey: ["users"],
-    queryFn: () =>
-      apiFetch<{ data: { id: string; username: string }[] }>("/auth/users"),
-  });
 
   if (isLoggedIn) {
     return <Redirect to="/" />;
@@ -73,16 +66,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     try {
-      await login(username);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
-    }
-  };
-
-  const handleQuickSelect = async (name: string) => {
-    setError("");
-    try {
-      await login(name);
+      await login(username, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     }
@@ -186,7 +170,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* Right: picker */}
+      {/* Right: login form */}
       <div
         style={{
           display: "flex",
@@ -206,7 +190,7 @@ export default function LoginPage() {
               marginBottom: 10,
             }}
           >
-            Sign in · username only
+            Sign in
           </div>
           <div
             className="display"
@@ -221,113 +205,44 @@ export default function LoginPage() {
             Who's reading?
           </div>
 
-          {users?.data && users.data.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-                marginBottom: 24,
-              }}
-            >
-              {users.data.map((u) => (
-                <button
-                  key={u.id}
-                  onClick={() => handleQuickSelect(u.username)}
-                  disabled={isLoggingIn}
-                  className="sans"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 14,
-                    padding: "12px 16px",
-                    background: "transparent",
-                    border: "1px solid var(--rule)",
-                    borderRadius: 10,
-                    cursor: "pointer",
-                    textAlign: "left",
-                    color: "var(--ink)",
-                    fontSize: 14,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: "50%",
-                      background: "var(--paper-sunk)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontFamily: "var(--font-display)",
-                      fontWeight: 600,
-                      fontSize: 15,
-                      color: "var(--ink-soft)",
-                      border: "1px solid var(--rule)",
-                    }}
-                  >
-                    {u.username.charAt(0).toUpperCase()}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 500,
-                        color: "var(--ink)",
-                      }}
-                    >
-                      {u.username}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              marginBottom: 14,
-              color: "var(--ink-faint)",
-            }}
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: "flex", flexDirection: "column", gap: 10 }}
           >
-            <div style={{ flex: 1, height: 1, background: "var(--rule)" }} />
-            <span
-              className="mono"
-              style={{
-                fontSize: 10,
-                letterSpacing: "0.14em",
-                textTransform: "uppercase",
-              }}
-            >
-              or new
-            </span>
-            <div style={{ flex: 1, height: 1, background: "var(--rule)" }} />
-          </div>
-
-          <form onSubmit={handleSubmit} style={{ display: "flex", gap: 8 }}>
             <input
               type="text"
+              name="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="new username"
+              placeholder="Username"
+              aria-label="Username"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               className="input"
-              style={{ flex: 1, padding: "12px 14px", fontSize: 14 }}
+              style={{ padding: "12px 14px", fontSize: 14 }}
               autoFocus
-              minLength={2}
-              maxLength={30}
-              pattern="[a-zA-Z0-9_-]+"
-              title="Letters, numbers, hyphens, and underscores only"
+              required
+            />
+            <input
+              type="password"
+              name="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              aria-label="Password"
+              autoComplete="current-password"
+              className="input"
+              style={{ padding: "12px 14px", fontSize: 14 }}
+              required
             />
             <button
               type="submit"
-              disabled={isLoggingIn || !username.trim()}
+              disabled={isLoggingIn}
               className="btn btn-primary sans"
-              style={{ padding: "0 20px" }}
+              style={{ padding: "12px 20px" }}
             >
-              {isLoggingIn ? "…" : "Enter"}
+              {isLoggingIn ? "Signing in…" : "Sign in"}
             </button>
           </form>
 
@@ -344,6 +259,21 @@ export default function LoginPage() {
               {error}
             </p>
           )}
+
+          <p
+            style={{
+              marginTop: 24,
+              fontSize: 13,
+              lineHeight: 1.5,
+              color: "var(--ink-faint)",
+            }}
+          >
+            Accounts and passwords are set on the server, with{" "}
+            <code className="mono" style={{ fontSize: 12 }}>
+              npm run user
+            </code>
+            .
+          </p>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
-import { prisma } from "../../index.js";
+import { prisma } from "../../db.js";
 import {
   assertWithinLimits,
   countCharacters,
@@ -10,12 +11,8 @@ import {
 } from "./usage-limits.js";
 
 /** Characters used by everyone for a provider in a period. */
-async function sumUsage(
-  db: Pick<typeof prisma, "apiUsage">,
-  provider: string,
-  period: string,
-): Promise<number> {
-  const { _sum } = await db.apiUsage.aggregate({
+async function sumUsage(provider: string, period: string): Promise<number> {
+  const { _sum } = await prisma.apiUsage.aggregate({
     where: { provider, period },
     _sum: { characters: true },
   });
@@ -29,32 +26,37 @@ async function reserve(
   now: Date,
 ): Promise<void> {
   const period = getPeriod(now);
-  const key = { userId, provider, period };
+  const limits = getLimits(provider);
 
-  await prisma.$transaction(async (tx) => {
-    // Serialize reservations, so parallel requests can't all pass the check
-    // before any of them is counted. Released when the transaction ends.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`usage:${provider}:${period}`}))`;
+  for (;;) {
+    // Checked and counted in a single statement, so that parallel requests
+    // can't all pass the check before any of them is counted.
+    const reserved = await prisma.$executeRaw`
+      INSERT INTO api_usage (id, user_id, provider, period, characters)
+      SELECT ${randomUUID()}, ${userId}, ${provider}, ${period}, ${characters}
+      WHERE ${characters} + (
+          SELECT COALESCE(SUM(characters), 0) FROM api_usage
+          WHERE provider = ${provider} AND period = ${period} AND user_id = ${userId}
+        ) <= ${limits.perUser}
+        AND ${characters} + (
+          SELECT COALESCE(SUM(characters), 0) FROM api_usage
+          WHERE provider = ${provider} AND period = ${period}
+        ) <= ${limits.total}
+      ON CONFLICT (user_id, provider, period)
+      DO UPDATE SET characters = characters + excluded.characters`;
+    if (reserved > 0) return;
 
-    const own = await tx.apiUsage.findUnique({
-      where: { userId_provider_period: key },
+    const own = await prisma.apiUsage.findUnique({
+      where: { userId_provider_period: { userId, provider, period } },
     });
     assertWithinLimits(
-      {
-        user: own?.characters ?? 0,
-        total: await sumUsage(tx, provider, period),
-      },
+      { user: own?.characters ?? 0, total: await sumUsage(provider, period) },
       characters,
-      getLimits(provider),
+      limits,
       now,
     );
-
-    await tx.apiUsage.upsert({
-      where: { userId_provider_period: key },
-      create: { ...key, characters },
-      update: { characters: { increment: characters } },
-    });
-  });
+    // Another call was refunded in the meantime, so there is room now
+  }
 }
 
 /**
@@ -98,7 +100,7 @@ export async function getUsageSummary(userId: string) {
     [...TRANSLATION_PROVIDERS, ...TTS_PROVIDERS].map(async (provider) => {
       const { perUser, total } = getLimits(provider);
       const used = own.find((u) => u.provider === provider)?.characters ?? 0;
-      const totalUsed = await sumUsage(prisma, provider, period);
+      const totalUsed = await sumUsage(provider, period);
       return {
         provider,
         used,

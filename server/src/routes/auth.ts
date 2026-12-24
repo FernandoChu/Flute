@@ -1,67 +1,71 @@
-import { Router, Request, Response } from "express";
-import { prisma } from "../index.js";
-import { requireAuth } from "../middleware/auth.js";
+import { Router, Request, Response, NextFunction } from "express";
+import { prisma } from "../db.js";
+import {
+  clearSessionCookie,
+  getSessionToken,
+  requireAuth,
+  setSessionCookie,
+} from "../middleware/auth.js";
+import { LoginThrottle } from "../services/login-throttle.js";
+import { verifyPassword } from "../services/password.js";
+import { createSession, deleteSession } from "../services/session.js";
 
 const router = Router();
+const throttle = new LoginThrottle();
 
-// POST /api/auth/login — upsert user by username
-router.post("/login", async (req: Request, res: Response) => {
-  const { username } = req.body;
-
-  if (!username || typeof username !== "string" || !username.trim()) {
-    res
-      .status(400)
-      .json({ error: { message: "Username is required" } });
-    return;
-  }
-
-  const trimmed = username.trim().toLowerCase();
-
-  if (trimmed.length < 2 || trimmed.length > 30) {
-    res
-      .status(400)
-      .json({ error: { message: "Username must be 2-30 characters" } });
-    return;
-  }
-
-  if (!/^[a-z0-9_-]+$/.test(trimmed)) {
-    res.status(400).json({
-      error: {
-        message: "Username can only contain letters, numbers, hyphens, and underscores",
-      },
-    });
-    return;
-  }
-
+// POST /api/auth/login — { username, password }
+// Accounts are created on the server, with `npm run user`.
+router.post("/login", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const user = await prisma.user.upsert({
-      where: { username: trimmed },
-      update: {},
-      create: { username: trimmed },
-    });
+    const { username, password } = req.body;
+    if (typeof username !== "string" || typeof password !== "string") {
+      res
+        .status(400)
+        .json({ error: { message: "Username and password are required" } });
+      return;
+    }
 
-    res.json({ data: user });
+    const name = username.trim().toLowerCase();
+    const address = req.ip ?? "unknown";
+    if (!throttle.tryAttempt(address, name)) {
+      res.status(429).json({
+        error: { message: "Too many attempts. Try again in 15 minutes." },
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { username: name },
+      select: { id: true, username: true, passwordHash: true },
+    });
+    if (!(await verifyPassword(password, user?.passwordHash)) || !user) {
+      res.status(401).json({ error: { message: "Wrong username or password" } });
+      return;
+    }
+
+    throttle.succeeded(address, name);
+    setSessionCookie(req, res, await createSession(user.id));
+    res.json({ data: { id: user.id, username: user.username } });
   } catch (err) {
-    res.status(500).json({ error: { message: "Failed to login" } });
+    next(err);
   }
 });
 
-// GET /api/auth/me — return current user from header
+// POST /api/auth/logout
+router.post("/logout", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const token = getSessionToken(req);
+    if (token) await deleteSession(token);
+    clearSessionCookie(req, res);
+    res.json({ data: { success: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/auth/me — the logged-in user
 router.get("/me", requireAuth, (req: Request, res: Response) => {
   res.json({ data: req.user });
-});
-
-// GET /api/auth/users — list all usernames for the picker
-router.get("/users", async (_req: Request, res: Response) => {
-  try {
-    const users = await prisma.user.findMany({
-      select: { id: true, username: true },
-      orderBy: { createdAt: "desc" },
-    });
-    res.json({ data: users });
-  } catch (err) {
-    res.status(500).json({ error: { message: "Failed to fetch users" } });
-  }
 });
 
 export default router;

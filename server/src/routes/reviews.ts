@@ -3,7 +3,7 @@ import type { Grade } from "ts-fsrs";
 import { WordStatus } from "shared";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import {
   Rating,
   dbToCard,

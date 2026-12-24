@@ -1,3 +1,5 @@
+import { setLoggedInUser } from "./current-user";
+
 const API_BASE = "/api";
 
 export class ApiError extends Error {
@@ -16,7 +18,10 @@ export function isUsageLimitError(err: unknown): err is ApiError {
   return err instanceof ApiError && err.code === "USAGE_LIMIT";
 }
 
-/** Send a request as the current user. Throws an ApiError if it fails. */
+/**
+ * Send a request. The browser adds the session cookie. Throws an ApiError if
+ * it fails.
+ */
 export async function apiRequest(
   path: string,
   options: RequestInit = {},
@@ -26,11 +31,11 @@ export async function apiRequest(
   if (!(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
-  const username = localStorage.getItem("username");
-  if (username) headers.set("x-username", username);
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
+    // The session has ended: go to the login page
+    if (res.status === 401) setLoggedInUser(null);
     const body = await res.json().catch(() => null);
     throw new ApiError(
       body?.error?.message || `Request failed: ${res.status}`,

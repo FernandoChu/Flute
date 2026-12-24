@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { normalizeWord, WordStatus } from "shared";
 import {

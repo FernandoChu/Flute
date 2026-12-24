@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
 import { rateLimit } from "../middleware/rateLimit.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { getUserProvider } from "../services/translation/user-provider.js";
 import { withUsageLimit } from "../services/usage/usage.service.js";
 

@@ -4,12 +4,14 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
 }
 
 model User {
   id              String       @id @default(uuid())
   username        String       @unique
+  /// Null until a password is set with `npm run user`; can't log in until then
+  passwordHash    String?      @map("password_hash")
   nativeLanguageId Int?        @map("native_language_id")
   studyLanguageId  Int?        @map("study_language_id")
   ttsModel         String?     @map("tts_model")
@@ -24,8 +26,22 @@ model User {
   apiUsage        ApiUsage[]
   dictionaryUrls  DictionaryUrl[]
   lessonProgress  LessonProgress[]
+  sessions        Session[]
 
   @@map("users")
+}
+
+model Session {
+  /// SHA-256 of the token in the user's cookie
+  id        String   @id
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 model ApiKey {

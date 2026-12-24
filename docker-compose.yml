@@ -1,27 +1,11 @@
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: flute
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    ports:
-      # Only reachable from this machine: the password is public
-      - "127.0.0.1:5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   app:
     build: .
     ports:
       - "3001:3001"
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/flute?schema=public
+      DATABASE_FILE: /data/flute.db
+      UPLOADS_DIR: /data/uploads
       PORT: "3001"
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (e.g. openssl rand -hex 32)}
       MONTHLY_TRANSLATION_CHARS_PER_USER: ${MONTHLY_TRANSLATION_CHARS_PER_USER:-}
@@ -29,11 +13,38 @@ services:
       MONTHLY_TTS_CHARS_PER_USER: ${MONTHLY_TTS_CHARS_PER_USER:-}
       MONTHLY_TTS_CHARS_TOTAL: ${MONTHLY_TTS_CHARS_TOTAL:-}
     volumes:
-      - uploads:/app/uploads
+      - data:/data
+
+  # Only used to move the data of older versions, which had a Postgres database.
+  # See "Updating from a version with Postgres" in the README.
+  import:
+    profiles: [import]
+    build: .
+    command: sh -c "npx prisma migrate deploy && npx tsx src/cli/import-postgres.ts"
+    environment:
+      DATABASE_FILE: /data/flute.db
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/flute
+    volumes:
+      - data:/data
     depends_on:
       db:
         condition: service_healthy
 
+  db:
+    profiles: [import]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: flute
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
 volumes:
+  data:
   pgdata:
-  uploads:

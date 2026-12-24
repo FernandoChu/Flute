@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
   assertOwnership,

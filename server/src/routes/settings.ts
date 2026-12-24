@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 import { encrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
 import { getTtsProvider } from "../services/tts/factory.js";

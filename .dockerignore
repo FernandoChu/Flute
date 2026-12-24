@@ -4,3 +4,4 @@ dist
 *.log
 .git
 uploads
+data

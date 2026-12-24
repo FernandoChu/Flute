@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
+import { normalizeWord } from "shared";
 import { requireAuth } from "../middleware/auth.js";
-import { prisma } from "../index.js";
+import { prisma } from "../db.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -22,8 +23,9 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     if (status !== undefined) where.status = status;
     if (search) {
       where.OR = [
-        { term: { contains: search, mode: "insensitive" } },
-        { translation: { contains: search, mode: "insensitive" } },
+        // SQLite ignores case for A-Z only; terms are stored in lowercase
+        { term: { contains: normalizeWord(search) } },
+        { translation: { contains: search } },
       ];
     }
 

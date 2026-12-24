@@ -1,5 +1,5 @@
 import { TRANSLATION_PROVIDERS } from "shared";
-import { prisma } from "../../index.js";
+import { prisma } from "../../db.js";
 import { decrypt } from "../encryption.js";
 import { getProvider } from "./factory.js";
 import type { TranslationProvider } from "./translation.provider.js";

@@ -4,8 +4,6 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
-import { PrismaClient } from "../prisma/generated/prisma/client/client.js";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.js";
 import collectionRoutes from "./routes/collections.js";
@@ -20,11 +18,12 @@ import audioRoutes from "./routes/audio.js";
 import ttsRoutes from "./routes/tts.js";
 import progressRoutes from "./routes/progress.js";
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
-export const prisma = new PrismaClient({ adapter });
-
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// Take the visitor's address, and whether they use HTTPS, from a reverse proxy
+// on this machine or network. The login limits and cookies depend on them.
+app.set("trust proxy", "loopback, linklocal, uniquelocal");
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(morgan("dev"));

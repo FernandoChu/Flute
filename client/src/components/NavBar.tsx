@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
+import { useToast } from "./Toast";
 
 function FluteMark({ size = 26 }: { size?: number }) {
   return (
@@ -77,6 +78,7 @@ function isActivePath(pathname: string, href: string, key: string): boolean {
 
 export default function NavBar() {
   const { username, logout } = useAuth();
+  const { toast } = useToast();
   const [location, navigate] = useLocation();
 
   return (
@@ -117,8 +119,10 @@ export default function NavBar() {
         <div className="flex-1" />
 
         <button
-          onClick={logout}
-          title="Sign out · switch user"
+          onClick={() =>
+            logout().catch(() => toast("Couldn't sign out. Try again.", "error"))
+          }
+          title="Sign out"
           className="sans flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-ink-soft"
         >
           <span className="mono text-[11px] tracking-[0.05em]">{username}</span>

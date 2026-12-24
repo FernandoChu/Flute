@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Flute is a LingQ-style language learning app for reading-based study. Users import text content, click words for translations, track vocabulary status, and review via spaced repetition (FSRS). Multi-user with header-based auth (`x-username`). Users supply their own translation API keys (Google Translate, DeepL).
+Flute is a LingQ-style language learning app for reading-based study. Users import text content, click words for translations, track vocabulary status, and review via spaced repetition (FSRS). Multi-user with password logins. Users supply their own translation API keys (Google Translate, DeepL).
 
 ## Commands
 
@@ -20,9 +20,12 @@ npm run test -w server   # Server tests only
 npm run test -w shared   # Shared tests only
 
 # Database (from root or server workspace)
-npm run db:migrate -w server   # Run Prisma migrations
+npm run db:migrate -w server   # Create or update the database and Prisma client
 npm run db:seed -w server      # Seed 20 languages
 npm run db:studio -w server    # Visual DB editor
+
+# Accounts
+npm run user -w server -- <username>   # Create a user, or change their password
 
 # Build
 npm run build -w client  # tsc + vite build
@@ -37,9 +40,10 @@ npm run build -w server  # tsc to dist/
 Types (`WordStatus` enum, entity interfaces), constants (providers, file types), and `tokenizer.ts` (tokenization, word normalization, sentence extraction). Used by both server and client.
 
 ### server/
-Express 4 + Prisma ORM + PostgreSQL. Routes in `src/routes/`, services in `src/services/`.
+Express 4 + Prisma ORM + SQLite. Routes in `src/routes/`, services in `src/services/`.
 
-- **Auth**: Header-based (`x-username`), `requireAuth` middleware looks up the user, who is created at login
+- **Auth**: Password logins. The browser gets a session token in an `httpOnly` cookie; the `Session` table stores its hash. `requireAuth` middleware sets `req.user`. There is no sign-up: accounts are created with `npm run user`
+- **Database access**: `src/db.ts`. All queries share one SQLite connection, and wait while a transaction is open. Inside `prisma.$transaction(async (tx) => …)` only use `tx`, or it hangs. `skipDuplicates` and `mode: "insensitive"` don't exist for SQLite
 - **Translation**: Provider pattern (`src/services/translation/`) — factory returns Google or DeepL provider based on user's stored API key. Keys encrypted with AES-256-GCM via `encryption.ts`
 - **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting
@@ -50,8 +54,8 @@ Express 4 + Prisma ORM + PostgreSQL. Routes in `src/routes/`, services in `src/s
 React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 - **Word state**: `useWordStatuses` hook uses `useSyncExternalStore` with an external store to avoid O(n) re-renders — each `WordToken` subscribes only to its own term
-- **Auth state**: `useAuth` hook uses `useSyncExternalStore` + storage events for cross-tab sync
-- **API layer**: `lib/api.ts` — `apiFetch()` wrapper injects `x-username` header from localStorage
+- **Auth state**: `useAuth` hook; `lib/current-user.ts` keeps the username in localStorage to choose which pages to show, synced across tabs
+- **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`
 
 ### Key data flow (Reader)
@@ -62,14 +66,14 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 ## Database
 
-PostgreSQL with Prisma. Schema at `server/prisma/schema.prisma`. Key models: User, Language, Collection, Lesson, Word, WordReview, ApiKey, TranslationCache.
+SQLite with Prisma. Schema at `server/prisma/schema.prisma`. Key models: User, Session, Language, Collection, Lesson, Word, WordReview, ApiKey, TranslationCache.
 
 Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, Known=5, Ignored=6.
 
 ## Environment
 
 Requires `.env` in `server/` with:
-- `DATABASE_URL` — PostgreSQL connection string
+- `DATABASE_FILE` — optional, the SQLite file (default `data/flute.db`)
 - `ENCRYPTION_KEY` — for API key encryption
 - `PORT` — server port (default 3001)
 - `UPLOADS_DIR` — optional, where lesson audio is stored (default `uploads/`)

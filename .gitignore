@@ -4,9 +4,7 @@ dist/
 *.log
 .DS_Store
 uploads/
+data/
 
 # Prisma
-server/prisma/*.db
-server/prisma/*.db-journal
-server/prisma/migrations/**/migration_lock.toml
 server/prisma/generated/

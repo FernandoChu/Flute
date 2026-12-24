@@ -10,32 +10,21 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import NavBar from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
 import { useReaderSettings } from "./hooks/useReaderSettings";
-import { apiFetch, ApiError } from "./lib/api";
+import { apiFetch } from "./lib/api";
 
 export default function App() {
-  const { isLoggedIn, username, logout } = useAuth();
+  const { isLoggedIn, username } = useAuth();
   const { settings } = useReaderSettings();
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
   }, [settings.theme]);
 
-  // Validate stored username against the backend on mount. If the DB was
-  // reset (e.g. fresh Docker volume) but the browser still has a username
-  // cached, clear it so the user lands on the login page instead of a
-  // broken Library view.
+  // The session may have ended since the last visit. If so, this request fails
+  // with a 401, which shows the login page.
   useEffect(() => {
-    if (!username) return;
-    let cancelled = false;
-    apiFetch("/auth/me").catch((err) => {
-      // Stay logged in if the server is only unreachable or failing
-      const unknownUser = err instanceof ApiError && err.status === 401;
-      if (!cancelled && unknownUser) logout();
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [username, logout]);
+    if (username) apiFetch("/auth/me").catch(() => {});
+  }, [username]);
 
   return (
     <div className="min-h-screen" style={{ background: "var(--paper)", color: "var(--ink)" }}>

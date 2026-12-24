@@ -1,4 +1,5 @@
-import { prisma } from "../index.js";
+import { randomUUID } from "node:crypto";
+import { prisma } from "../db.js";
 import { WordStatus } from "shared";
 import { cardToDb, getEmptyCard } from "./srs.service.js";
 
@@ -120,38 +121,41 @@ export async function markNewWordsKnown(
   languageId: number,
   words: { term: string; contextSentence?: string }[],
 ) {
-  const terms = words.map((w) => w.term);
-  const [, , saved] = await prisma.$transaction([
-    prisma.word.updateMany({
-      where: { userId, languageId, term: { in: terms }, status: WordStatus.New },
-      data: { status: WordStatus.Known },
-    }),
-    prisma.word.createMany({
-      data: words.map((w) => ({
-        userId,
-        languageId,
-        term: w.term,
-        status: WordStatus.Known,
-        contextSentence: w.contextSentence ?? null,
-      })),
-      skipDuplicates: true,
-    }),
-    prisma.word.findMany({
-      where: { userId, languageId, term: { in: terms } },
-    }),
-  ]);
-  return saved;
+  const now = new Date();
+  const rows = words.map((w) => ({
+    id: randomUUID(),
+    term: w.term,
+    sentence: w.contextSentence ?? null,
+  }));
+  await prisma.$executeRaw`
+    INSERT INTO words (id, user_id, language_id, term, status, context_sentence, created_at, updated_at)
+    SELECT value ->> 'id', ${userId}, ${languageId}, value ->> 'term',
+           ${WordStatus.Known}, value ->> 'sentence', ${now}, ${now}
+    FROM json_each(${JSON.stringify(rows)})
+    WHERE true
+    ON CONFLICT (user_id, language_id, term)
+    DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+    WHERE status = ${WordStatus.New}`;
+
+  return prisma.word.findMany({
+    where: { userId, languageId, term: { in: words.map((w) => w.term) } },
+  });
 }
 
 function isLearning(status: number): boolean {
   return status >= WordStatus.Learning1 && status <= WordStatus.Learning4;
 }
 
-/** Create review cards. Words that got one in the meantime are skipped. */
+/** Create review cards. Words that already have one keep it. */
 async function createReviews(wordIds: string[]) {
   const card = cardToDb(getEmptyCard());
-  await prisma.wordReview.createMany({
-    data: wordIds.map((wordId) => ({ wordId, ...card })),
-    skipDuplicates: true,
-  });
+  await prisma.$transaction(
+    wordIds.map((wordId) =>
+      prisma.wordReview.upsert({
+        where: { wordId },
+        update: {},
+        create: { wordId, ...card },
+      }),
+    ),
+  );
 }
