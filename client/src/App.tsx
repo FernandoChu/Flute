@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Route, Switch, useRoute } from "wouter";
 import LoginPage from "./pages/LoginPage";
 import LibraryPage, { CollectionPage } from "./pages/LibraryPage";
@@ -11,6 +12,7 @@ import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
 import { useReaderSettings, type Theme } from "./hooks/useReaderSettings";
 import { apiFetch } from "./lib/api";
+import { keepInSync } from "./lib/offline/copy";
 
 /** --paper of each theme, for the status bar of phones */
 const THEME_COLORS: Record<Theme, string> = {
@@ -18,6 +20,19 @@ const THEME_COLORS: Record<Theme, string> = {
   sepia: "#faeede",
   dark: "#171310",
 };
+
+/** What to load again after being offline. Not a review that is going on. */
+const RELOADED = [
+  "collections",
+  "collection-lesson-comps",
+  "dictionaries",
+  "languages",
+  "lessons",
+  "progress-recent",
+  "review-count",
+  "vocabulary",
+  "vocabulary-stats",
+];
 
 export default function App() {
   const { isLoggedIn, username } = useAuth();
@@ -37,6 +52,16 @@ export default function App() {
   useEffect(() => {
     if (username) apiFetch("/auth/me").catch(() => {});
   }, [username]);
+
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!username) return;
+    return keepInSync(() =>
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey }) => RELOADED.includes(String(queryKey[0])),
+      }),
+    );
+  }, [username, queryClient]);
 
   return (
     <div

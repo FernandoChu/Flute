@@ -6,6 +6,7 @@ import { useToast } from "../components/Toast";
 import { useAuth } from "../hooks/useAuth";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
+import OfflineSettings from "../components/settings/OfflineSettings";
 import AppearanceSample from "../components/settings/AppearanceSample";
 import ReadingAppearance, {
   ReadingAppearanceTitle,
@@ -820,12 +821,14 @@ type TabKey =
   | "dictionaries"
   | "languages"
   | "appearance"
-  | "keybindings";
+  | "keybindings"
+  | "offline";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "dictionaries", label: "Dictionaries" },
   { key: "languages", label: "Languages" },
   { key: "appearance", label: "Appearance" },
+  { key: "offline", label: "Offline" },
   { key: "keybindings", label: "Keybindings" },
 ];
 
@@ -1130,6 +1133,15 @@ export default function SettingsPage() {
 
       <div style={sectionStyle}>
         {tab === "appearance" && <AppearanceSection />}
+
+        {tab === "offline" && (
+          <Row
+            label="Offline reading"
+            sub="Read without a connection, with the translations and notes you already have. New translations, audio and reviews need one."
+          >
+            <OfflineSettings />
+          </Row>
+        )}
 
         {tab === "dictionaries" && (
           <>

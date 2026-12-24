@@ -10,7 +10,7 @@ import { unmarkKnown, type MarkedWords } from "./useWordStatuses";
 interface LastMarked {
   username: string | null;
   words: MarkedWords;
-  state: "marked" | "undoing" | "undone";
+  state: "marked" | "undone";
   /** How many words were marked, or are new again */
   count: number;
 }
@@ -36,19 +36,9 @@ export function rememberMarked(words: MarkedWords) {
   set({ username: getLoggedInUser(), words, state: "marked", count });
 }
 
-export async function undoLastMarked(): Promise<void> {
-  const marked = last;
-  if (marked?.state !== "marked") return;
-  const undoing: LastMarked = { ...marked, state: "undoing" };
-  set(undoing);
-  try {
-    const count = await unmarkKnown(marked.words);
-    // Another page may have been turned in the meantime
-    if (last === undoing) set({ ...marked, state: "undone", count });
-  } catch (err) {
-    if (last === undoing) set(marked);
-    throw err;
-  }
+export function undoLastMarked() {
+  if (last?.state !== "marked") return;
+  set({ ...last, state: "undone", count: unmarkKnown(last.words) });
 }
 
 /** Forget it once it's undone and that has been seen */

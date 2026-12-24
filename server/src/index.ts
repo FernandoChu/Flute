@@ -17,6 +17,7 @@ import reviewRoutes from "./routes/reviews.js";
 import audioRoutes from "./routes/audio.js";
 import ttsRoutes from "./routes/tts.js";
 import progressRoutes from "./routes/progress.js";
+import offlineRoutes from "./routes/offline.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -48,6 +49,7 @@ app.use("/api/translate", translateRoutes);
 app.use("/api/vocabulary", vocabularyRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/tts", ttsRoutes);
+app.use("/api/offline", offlineRoutes);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: { message: "Not found" } });

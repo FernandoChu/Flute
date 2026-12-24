@@ -2,13 +2,21 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { WordStatus } from "shared";
-import { apiFetch, apiUpload } from "../lib/api";
+import { apiFetch, apiUpload, isOfflineError } from "../lib/api";
+import { useIsOffline } from "../lib/offline/connection";
+import {
+  copiedCollections,
+  copiedLessons,
+  copiedRecent,
+  fetchOrCopy,
+} from "../lib/offline/copy";
 import { useToast } from "../components/Toast";
 import CreateCollectionModal from "../components/CreateCollectionModal";
 import CreateLessonModal from "../components/CreateLessonModal";
 import EditLessonModal from "../components/EditLessonModal";
 import Menu from "../components/Menu";
 import ModalOverlay from "../components/ModalOverlay";
+import OfflineNotice from "../components/OfflineNotice";
 
 // ----------------------------------------------------------------------------
 // Types
@@ -513,8 +521,9 @@ function CollectionDetail({
   const { data: lessonsData, isLoading } = useQuery({
     queryKey: ["lessons", collection.id],
     queryFn: () =>
-      apiFetch<{ data: LessonSummary[] }>(
+      fetchOrCopy<LessonSummary[]>(
         `/collections/${collection.id}/lessons`,
+        copiedLessons(collection.id),
       ),
   });
 
@@ -1404,10 +1413,12 @@ function ChangeLanguagesModal({
 export default function LibraryPage() {
   const [, navigate] = useLocation();
   const [showCreateCollection, setShowCreateCollection] = useState(false);
+  const offline = useIsOffline();
 
-  const { data: collections, isLoading } = useQuery({
+  const { data: collections, isLoading, error } = useQuery({
     queryKey: ["collections"],
-    queryFn: () => apiFetch<{ data: CollectionWithMeta[] }>("/collections"),
+    queryFn: () =>
+      fetchOrCopy<CollectionWithMeta[]>("/collections", copiedCollections),
   });
 
   // Pre-fetch lesson composition for each collection so cards show the bar
@@ -1417,8 +1428,9 @@ export default function LibraryPage() {
     queryFn: async () => {
       const results = await Promise.all(
         collectionIds.map((id) =>
-          apiFetch<{ data: LessonSummary[] }>(
+          fetchOrCopy<LessonSummary[]>(
             `/collections/${id}/lessons`,
+            copiedLessons(id),
           ).then((r) => ({ id, lessons: r.data })),
         ),
       );
@@ -1439,7 +1451,7 @@ export default function LibraryPage() {
   const { data: recentProgress } = useQuery({
     queryKey: ["progress-recent"],
     queryFn: () =>
-      apiFetch<{ data: RecentProgress | null }>("/progress/recent"),
+      fetchOrCopy<RecentProgress | null>("/progress/recent", copiedRecent),
   });
 
   const resumeLessonComposition = (() => {
@@ -1469,6 +1481,9 @@ export default function LibraryPage() {
       </div>
     );
   }
+
+  if (isOfflineError(error) && !collections)
+    return <OfflineNotice>Your lessons aren't saved on this device yet.</OfflineNotice>;
 
   const collectionList = collections?.data ?? [];
 
@@ -1505,6 +1520,7 @@ export default function LibraryPage() {
             }}
           >
             Your library
+            {offline && <span className="sm:hidden"> · Offline</span>}
           </div>
           <h1
             className="display page-title"
@@ -1594,9 +1610,10 @@ export function CollectionPage({ collectionId }: { collectionId: string }) {
   const { toast } = useToast();
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
 
-  const { data: collections, isLoading } = useQuery({
+  const { data: collections, isLoading, error } = useQuery({
     queryKey: ["collections"],
-    queryFn: () => apiFetch<{ data: CollectionWithMeta[] }>("/collections"),
+    queryFn: () =>
+      fetchOrCopy<CollectionWithMeta[]>("/collections", copiedCollections),
   });
 
   const deleteCollection = useMutation({
@@ -1626,6 +1643,9 @@ export function CollectionPage({ collectionId }: { collectionId: string }) {
       </div>
     );
   }
+
+  if (isOfflineError(error) && !collections)
+    return <OfflineNotice>Your lessons aren't saved on this device yet.</OfflineNotice>;
 
   const collection = collections?.data.find((c) => c.id === collectionId);
 

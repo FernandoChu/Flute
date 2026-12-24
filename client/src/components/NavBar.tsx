@@ -2,6 +2,7 @@ import type { Ref } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
 import { useDueCount } from "../hooks/useDueCount";
+import { useIsOffline } from "../lib/offline/connection";
 import Menu from "./Menu";
 import { useToast } from "./Toast";
 
@@ -158,6 +159,7 @@ export default function NavBar({
   const { toast } = useToast();
   const [location, navigate] = useLocation();
   const dueCount = useDueCount();
+  const offline = useIsOffline();
 
   return (
     <header className="hidden sm:block sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
@@ -204,6 +206,12 @@ export default function NavBar({
         <div className="flex-1" />
 
         <div ref={readingToolsRef} className="contents" />
+
+        {offline && (
+          <span className="sans text-[12px] text-ink-faint" role="status">
+            Offline
+          </span>
+        )}
 
         <Menu
           label="Account"

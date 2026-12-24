@@ -1,6 +1,7 @@
 import { useState, useCallback, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
+import { endSession } from "../lib/offline/changes";
 import {
   getLoggedInUser,
   setLoggedInUser,
@@ -30,10 +31,12 @@ export function useAuth() {
     [queryClient],
   );
 
-  /** Throws if the server can't be reached, because the session goes on then. */
+  /**
+   * Also removes what was kept for reading offline. Throws if the server can't
+   * be reached, because the session goes on then.
+   */
   const logout = useCallback(async () => {
-    await apiFetch("/auth/logout", { method: "POST" });
-    setLoggedInUser(null);
+    await endSession(() => apiFetch("/auth/logout", { method: "POST" }));
     queryClient.clear();
   }, [queryClient]);
 

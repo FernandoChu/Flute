@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { apiFetch } from "../lib/api";
 import { DUE_COUNT_KEY } from "../hooks/useDueCount";
+import { useIsOffline } from "../lib/offline/connection";
+import OfflineNotice from "../components/OfflineNotice";
 import { useToast } from "../components/Toast";
 import FlashcardReview from "../components/review/FlashcardReview";
 import MultipleChoiceReview from "../components/review/MultipleChoiceReview";
@@ -76,6 +78,7 @@ export default function ReviewPage() {
     );
   }, [languageId, wordStatus]);
   const [mode, setMode] = useState<ReviewMode>("flashcard");
+  const offline = useIsOffline();
   // Start time of the current session, or null on the setup screen
   const [session, setSession] = useState<number | null>(null);
   const started = session !== null;
@@ -253,6 +256,9 @@ export default function ReviewPage() {
     setFinished(false);
     queryClient.invalidateQueries({ queryKey: ["review-count"] });
   };
+
+  if (!started && offline)
+    return <OfflineNotice>Reviews need a connection.</OfflineNotice>;
 
   // Setup screen
   if (!started) {

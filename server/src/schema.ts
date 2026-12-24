@@ -8,6 +8,7 @@ import {
   customType,
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -159,6 +160,21 @@ export const words = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [unique("words_user_id_language_id_term_key").on(t.userId, t.languageId, t.term)],
+);
+
+/**
+ * Changes to words that a device sent, so that one which is sent again isn't
+ * made again.
+ */
+export const appliedChanges = sqliteTable(
+  "applied_changes",
+  {
+    userId: userId(),
+    /** Chosen by the device */
+    id: text("id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.id] })],
 );
 
 /** JSON has no dates, so they are strings */

@@ -5,6 +5,8 @@ import {
   keepPreviousData,
 } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
+import { useIsOffline } from "../lib/offline/connection";
+import OfflineNotice from "../components/OfflineNotice";
 import { useToast } from "../components/Toast";
 import VocabularyFilters from "../components/vocabulary/VocabularyFilters";
 import VocabularyTable from "../components/vocabulary/VocabularyTable";
@@ -58,6 +60,7 @@ export default function VocabularyPage() {
   const [sortDir, setSortDir] = useState("desc");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const offline = useIsOffline();
 
   const queryParams = new URLSearchParams({
     ...(languageId && { languageId }),
@@ -253,6 +256,9 @@ export default function VocabularyPage() {
         },
       ]
     : [];
+
+  if (offline && !vocabData)
+    return <OfflineNotice>The list of all words needs a connection.</OfflineNotice>;
 
   return (
     <div

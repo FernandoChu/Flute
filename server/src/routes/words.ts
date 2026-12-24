@@ -10,8 +10,6 @@ import {
   createWord,
   updateWord,
   batchUpdateStatus,
-  markNewWordsKnown,
-  unmarkKnown,
 } from "../services/word.service.js";
 
 const router = Router();
@@ -76,56 +74,6 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     next(err);
   }
 });
-
-// POST /api/words/mark-known — { languageId, words: [{ term, contextSentence? }] }
-router.post(
-  "/mark-known",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { languageId, words: seen } = req.body;
-      if (!languageId || !Array.isArray(seen)) {
-        res
-          .status(400)
-          .json({ error: { message: "languageId and words are required" } });
-        return;
-      }
-
-      const byTerm = new Map<string, { term: string; contextSentence?: string }>();
-      for (const w of seen) {
-        const term = typeof w?.term === "string" ? normalizeWord(w.term) : "";
-        if (term) byTerm.set(term, { term, contextSentence: w.contextSentence });
-      }
-
-      const saved = markNewWordsKnown(
-        req.user.id,
-        Number(languageId),
-        [...byTerm.values()],
-      );
-      res.json({ data: saved });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
-
-// POST /api/words/unmark-known — undo mark-known: { created: ids, updated: ids }
-router.post(
-  "/unmark-known",
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { created, updated } = req.body;
-      if (!Array.isArray(created) || !Array.isArray(updated)) {
-        res
-          .status(400)
-          .json({ error: { message: "created and updated are required" } });
-        return;
-      }
-      res.json({ data: unmarkKnown(req.user.id, { created, updated }) });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
 
 // PUT /api/words/:id
 router.put(

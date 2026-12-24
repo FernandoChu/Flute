@@ -1,10 +1,10 @@
 import { Router, Request, Response, NextFunction } from "express";
-import { desc, eq, getTableColumns, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { eq } from "drizzle-orm";
 import { db } from "../db.js";
-import { collections, languages, lessons } from "../schema.js";
+import { collections, lessons } from "../schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
+import { findCollections } from "../services/collection.service.js";
 import { removeLessonAudio } from "../services/uploads.js";
 
 const router = Router();
@@ -20,28 +20,6 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
     return;
   }
   next(err);
-}
-
-const sourceLanguages = alias(languages, "source_languages");
-const targetLanguages = alias(languages, "target_languages");
-
-/** Collections with their languages and number of lessons, latest first. */
-function findCollections(where: SQL) {
-  return db
-    .select({
-      ...getTableColumns(collections),
-      sourceLanguage: sourceLanguages,
-      targetLanguage: targetLanguages,
-      _count: {
-        lessons: sql<number>`(SELECT count(*) FROM ${lessons} WHERE ${lessons.collectionId} = ${collections.id})`,
-      },
-    })
-    .from(collections)
-    .innerJoin(sourceLanguages, eq(sourceLanguages.id, collections.sourceLanguageId))
-    .innerJoin(targetLanguages, eq(targetLanguages.id, collections.targetLanguageId))
-    .where(where)
-    .orderBy(desc(collections.updatedAt))
-    .all();
 }
 
 // GET /api/collections

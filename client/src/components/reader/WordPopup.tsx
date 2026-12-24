@@ -16,7 +16,7 @@ interface WordPopupProps {
   word: Word | undefined;
   anchorEl: HTMLElement;
   dictionaryLinks?: DictionaryLink[];
-  onUpdateWord: (data: WordChanges) => Promise<void>;
+  onUpdateWord: (data: WordChanges) => void;
   onClose: () => void;
   onPlay?: () => void;
 }
@@ -32,7 +32,6 @@ export default function WordPopup({
 }: WordPopupProps) {
   const [translation, setTranslation] = useState(word?.translation ?? "");
   const [notes, setNotes] = useState(word?.notes ?? "");
-  const [saving, setSaving] = useState(false);
   const popupRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(
     null,
@@ -99,26 +98,14 @@ export default function WordPopup({
     };
   }, [anchorEl]);
 
-  const handleStatusChange = async (status: number) => {
-    setSaving(true);
-    try {
-      await onUpdateWord({ ...getEdits(), status });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleStatusChange = (status: number) =>
+    onUpdateWord({ ...getEdits(), status });
 
-  const handleSaveTranslation = async () => {
-    setSaving(true);
-    try {
-      await onUpdateWord({
-        ...getEdits(),
-        status: word?.status ?? WordStatus.Learning1,
-      });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const handleSaveTranslation = () =>
+    onUpdateWord({
+      ...getEdits(),
+      status: word?.status ?? WordStatus.Learning1,
+    });
 
   const currentStatus = word?.status ?? WordStatus.New;
 
@@ -186,7 +173,6 @@ export default function WordPopup({
         <StatusButtons
           status={currentStatus}
           onChange={handleStatusChange}
-          disabled={saving}
         />
       </div>
 

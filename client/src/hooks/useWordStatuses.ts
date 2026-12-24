@@ -1,7 +1,20 @@
 import { useState, useCallback, useSyncExternalStore, useEffect } from "react";
-import { normalizeWord } from "shared";
-import type { Word } from "shared";
-import { apiFetch } from "../lib/api";
+import {
+  normalizeWord,
+  previewChange,
+  WordStatus,
+  type Word,
+  type WordChange,
+  type WordFieldChanges,
+  type WordFields,
+} from "shared";
+import {
+  getLastOrder,
+  makeChange,
+  subscribeToSavedWords,
+  withChangesSince,
+} from "../lib/offline/changes";
+import { copiedWords, fetchOrCopy } from "../lib/offline/copy";
 import { useToast } from "../components/Toast";
 
 /**
@@ -35,12 +48,11 @@ function createWordStore() {
       words = new Map(wordList.map((w) => [w.term, w]));
       notify();
     },
-    setWords(wordList: Word[]) {
-      for (const w of wordList) words.set(w.term, w);
-      notify();
-    },
-    removeWords(wordList: Word[]) {
-      for (const w of wordList) words.delete(w.term);
+    /** Null for words that no longer exist */
+    update(changed: Map<string, Word | null>) {
+      for (const [term, word] of changed)
+        if (word) words.set(term, word);
+        else words.delete(term);
       notify();
     },
     getWord: (term: string): Word | undefined => words.get(term),
@@ -52,32 +64,31 @@ type WordStore = ReturnType<typeof createWordStore>;
 /** The stores in use, by language. Undo can be pressed in the next lesson. */
 const openStores = new Map<WordStore, number>();
 
-/** Words that `markKnown` changed */
+/** Show a change to words right away, and save it. Returns how many changed. */
+function changeWords(change: WordChange): number {
+  let count = 0;
+  for (const [store, languageId] of openStores) {
+    if (languageId !== change.languageId) continue;
+    const changed = previewChange(change, store.getWord);
+    store.update(changed);
+    count = Math.max(count, changed.size);
+  }
+  makeChange(change);
+  return count;
+}
+
+/** Words that `markKnown` changed: some were added, others updated */
 export interface MarkedWords {
+  languageId: number;
   created: string[];
   updated: string[];
 }
 
 /** Undo `markKnown`. Returns how many words are new again. */
-export async function unmarkKnown(changed: MarkedWords): Promise<number> {
-  const { data } = await apiFetch<{ data: { deleted: Word[]; reset: Word[] } }>(
-    "/words/unmark-known",
-    { method: "POST", body: JSON.stringify(changed) },
-  );
-  for (const [store, languageId] of openStores) {
-    const inLanguage = (w: Word) => w.languageId === languageId;
-    store.removeWords(data.deleted.filter(inLanguage));
-    store.setWords(data.reset.filter(inLanguage));
-  }
-  return data.deleted.length + data.reset.length;
-}
+export const unmarkKnown = (marked: MarkedWords): number =>
+  changeWords({ type: "unmark-known", ...marked });
 
-export interface WordChanges {
-  translation?: string | null;
-  status?: number;
-  notes?: string | null;
-  contextSentence?: string;
-}
+export type WordChanges = Partial<WordFields>;
 
 export function useWordStatuses(languageId: number | null) {
   const [store] = useState(createWordStore);
@@ -90,12 +101,13 @@ export function useWordStatuses(languageId: number | null) {
   useEffect(() => {
     if (!languageId) return;
 
-    openStores.set(store, languageId);
     let cancelled = false;
-    apiFetch<{ data: Word[] }>(`/words?languageId=${languageId}`).then(
+    const order = getLastOrder();
+    fetchOrCopy<Word[]>(`/words?languageId=${languageId}`, copiedWords(languageId)).then(
       (res) => {
         if (cancelled) return;
-        store.setAll(res.data);
+        store.setAll(withChangesSince(res.data, languageId, order));
+        openStores.set(store, languageId);
         setLoadedLanguageId(languageId);
       },
       () => {
@@ -103,9 +115,13 @@ export function useWordStatuses(languageId: number | null) {
           toast("Couldn't load your saved words. Reload the page.", "error");
       },
     );
+    const unsubscribe = subscribeToSavedWords((saved) => {
+      if (openStores.get(store) === saved.languageId) store.update(saved.words);
+    });
 
     return () => {
       cancelled = true;
+      unsubscribe();
       openStores.delete(store);
     };
   }, [languageId, store, toast]);
@@ -116,41 +132,44 @@ export function useWordStatuses(languageId: number | null) {
   );
 
   const updateWord = useCallback(
-    async (term: string, data: WordChanges): Promise<Word> => {
+    (term: string, data: WordChanges) => {
+      if (!languageId) return;
       const normalized = normalizeWord(term);
-      const existing = store.getWord(normalized);
-      const res = existing
-        ? await apiFetch<{ data: Word }>(`/words/${existing.id}`, {
-            method: "PUT",
-            body: JSON.stringify(data),
-          })
-        : await apiFetch<{ data: Word }>("/words", {
-            method: "POST",
-            body: JSON.stringify({ languageId, term: normalized, ...data }),
-          });
-      store.setWords([res.data]);
-      return res.data;
+      const current = store.getWord(normalized);
+      const before: WordFields = {
+        status: current?.status ?? WordStatus.New,
+        translation: current?.translation ?? null,
+        notes: current?.notes ?? null,
+        contextSentence: current?.contextSentence ?? null,
+      };
+      const fields: WordFieldChanges = Object.fromEntries(
+        Object.entries(data)
+          .map(([field, to]) => ({ field, from: before[field as keyof WordFields], to }))
+          .filter(({ from, to }) => to !== undefined && from !== to)
+          .map(({ field, from, to }) => [field, { from, to }]),
+      );
+      if (current && Object.keys(fields).length === 0) return;
+      changeWords({ type: "word", languageId, term: normalized, fields });
     },
     [languageId, store],
   );
 
   /**
-   * Mark words as Known. The server leaves words with another status alone, and
-   * tells which ones it changed.
+   * Mark words as Known. Only words that are New or not saved yet change.
+   * Returns what changed, or null if that isn't known.
    */
   const markKnown = useCallback(
-    async (
-      words: { term: string; contextSentence?: string }[],
-    ): Promise<MarkedWords> => {
-      if (words.length === 0) return { created: [], updated: [] };
-      const { data } = await apiFetch<{
-        data: { words: Word[]; changed: MarkedWords };
-      }>("/words/mark-known", {
-        method: "POST",
-        body: JSON.stringify({ languageId, words }),
-      });
-      store.setWords(data.words);
-      return data.changed;
+    (words: { term: string; contextSentence?: string }[]): MarkedWords | null => {
+      if (!languageId || words.length === 0) return null;
+      const isLoaded = openStores.has(store);
+      const isSaved = ({ term }: { term: string }) => store.getWord(term) !== undefined;
+      const marked = {
+        languageId,
+        created: words.filter((w) => !isSaved(w)).map((w) => w.term),
+        updated: words.filter(isSaved).map((w) => w.term),
+      };
+      changeWords({ type: "mark-known", languageId, words });
+      return isLoaded ? marked : null;
     },
     [languageId, store],
   );

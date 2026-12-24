@@ -33,7 +33,7 @@ bun run user <username>  # Create a user, or change their password
 **Monorepo** with Bun workspaces: `shared`, `server`, `client`. Bun is the runtime, package manager and test runner (`bun:test`). It runs TypeScript directly, so only the client is built.
 
 ### shared/
-Types (`WordStatus` enum, entity interfaces), constants (providers, file types), and `tokenizer.ts` (tokenization, word normalization, sentence extraction). Used by both server and client.
+Types (`WordStatus` enum, entity interfaces), constants (providers, file types), `tokenizer.ts` (tokenization, word normalization, sentence extraction) and `changes.ts` (changes made while reading, and `previewChange()`, which has to do the same as the server). Used by both server and client.
 
 ### server/
 Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, services in `src/services/`.
@@ -45,12 +45,14 @@ Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, servic
 - **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting. `review.service.ts` saves ratings, with the schedule from before the last one in `previous`, to undo it
 - **File parsing**: `file-parser.ts` handles .txt, .epub (chapters→lessons), .srt
+- **Changes made while reading**: `change.service.ts` applies them (`POST /api/offline/changes`). They can be old, or sent twice: `applied_changes` has their ids, and the latest change to each field of a word wins. A change that isn't possible is left out, never an error, or the device would send it forever. `offline.service.ts` gives the device its copy
 - **Authorization**: `assertOwnership(userId, resource, resourceId)` checks collection/lesson ownership
 
 ### client/
 React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 - **Word state**: `useWordStatuses` hook uses `useSyncExternalStore` with an external store to avoid O(n) re-renders — each `WordToken` subscribes only to its own term
+- **Offline reading**: `lib/offline/`. Changes to words and to the place in a lesson are only made with `makeChange()`, online too: it keeps them in IndexedDB until the server has them. `updateCopy()` keeps the lessons and words there up to date, and `fetchOrCopy()` reads from it when Flute can't be reached. Pages that work offline have to use that instead of `apiFetch()`. `service-worker.js` keeps Flute's own files; only the built client has it, and browsers need https for it (or localhost)
 - **Auth state**: `useAuth` hook; `lib/current-user.ts` keeps the username in localStorage to choose which pages to show, synced across tabs
 - **Touch**: `lib/touch.ts` tells whether the last press was a finger. Then `useTextSelection` selects phrases by holding and dragging, `SelectionBubble` shows what the finger covers, and `SelectionBar` replaces the keyboard shortcuts
 - **Phones**: below Tailwind's `sm`, `TabBar` replaces the navigation at the top, and `ReadingControls` replaces those tabs in the reader. Anything fixed to the bottom has to stay above `--bottom-bar`. Inline styles can't have breakpoints, so use classes for layout. Classes in `index.css` override Tailwind's
@@ -63,7 +65,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 ### Key data flow (Reader)
 1. Lesson text tokenized via shared `tokenizer.ts`
 2. Each token rendered as `WordToken` (memo'd, subscribes to its term in external store)
-3. Word click → popup with status/translation/notes; changes go to the API, then the returned word updates the local store
+3. Word click → popup with status/translation/notes; changes show right away, and the word that the server returns replaces them
 4. Phrase selection → sentence translation via translation provider
 
 ### Packaging
@@ -72,7 +74,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 ## Database
 
-SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
+SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, applied_changes, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
 
 Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, Known=5, Ignored=6.
 

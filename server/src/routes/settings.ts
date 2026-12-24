@@ -1,8 +1,9 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth.js";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, transaction } from "../db.js";
 import { apiKeys, dictionaryUrls, users } from "../schema.js";
+import { findDictionaries } from "../services/dictionary.service.js";
 import { encrypt } from "../services/encryption.js";
 import { getProvider } from "../services/translation/factory.js";
 import { getTtsProvider } from "../services/tts/factory.js";
@@ -18,15 +19,6 @@ const publicKeyColumns = {
   provider: apiKeys.provider,
   createdAt: apiKeys.createdAt,
 };
-
-function findDictionaries(userId: string) {
-  return db
-    .select()
-    .from(dictionaryUrls)
-    .where(eq(dictionaryUrls.userId, userId))
-    .orderBy(asc(dictionaryUrls.languageId), asc(dictionaryUrls.position))
-    .all();
-}
 
 // GET /api/settings/api-keys — list which providers the user has keys for
 router.get(

@@ -9,7 +9,7 @@ import { assertOwnership, NotFoundError, ForbiddenError } from "../services/auth
 import { parseFile, type ParsedLesson } from "../services/file-parser.js";
 import { removeLessonAudio } from "../services/uploads.js";
 import { AppError } from "../middleware/errorHandler.js";
-import { tokenize, normalizeWord, SUPPORTED_FILE_TYPES } from "shared";
+import { countStatuses, SUPPORTED_FILE_TYPES } from "shared";
 
 const router = Router();
 router.use(requireAuth);
@@ -73,18 +73,6 @@ router.get(
         .orderBy(asc(lessons.position))
         .all();
 
-      // Unique normalized terms of each lesson
-      const lessonTerms = found.map((lesson) => {
-        const tokens = tokenize(lesson.textContent);
-        const terms = new Set<string>();
-        for (const t of tokens) {
-          if (t.isWord) {
-            terms.add(normalizeWord(t.text));
-          }
-        }
-        return terms;
-      });
-
       // The user's whole vocabulary in the language of the collection
       const vocabulary = db
         .select({ term: words.term, status: words.status })
@@ -95,18 +83,10 @@ router.get(
       const wordStatusMap = new Map(vocabulary.map((w) => [w.term, w.status]));
 
       // Build response with status counts (excluding textContent)
-      const data = found.map((lesson, i) => {
-        const terms = lessonTerms[i];
-        const statusCounts: Record<number, number> = {
-          0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0,
-        };
-        for (const term of terms) {
-          const status = wordStatusMap.get(term) ?? 0; // unknown = New
-          statusCounts[status]++;
-        }
-        const { textContent: _, ...rest } = lesson;
-        return { ...rest, statusCounts };
-      });
+      const data = found.map(({ textContent, ...lesson }) => ({
+        ...lesson,
+        statusCounts: countStatuses(textContent, (term) => wordStatusMap.get(term)),
+      }));
 
       res.json({ data });
     } catch (err) {

@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import { previewText } from "shared";
 import { db } from "../db.js";
 import { collections, languages, lessonProgress, lessons } from "../schema.js";
 import { requireAuth } from "../middleware/auth.js";
@@ -20,42 +21,6 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
   }
   next(err);
 }
-
-// PUT /api/lessons/:id/progress — upsert reading progress for current user
-router.put(
-  "/lessons/:id/progress",
-  async (
-    req: Request<{ id: string }, unknown, { currentPage?: unknown; position?: unknown }>,
-    res: Response,
-    next: NextFunction,
-  ) => {
-    try {
-      const lessonId = req.params.id;
-      assertOwnership(req.user.id, "lesson", lessonId);
-
-      const parse = (raw: unknown) =>
-        typeof raw === "number" && Number.isFinite(raw) && raw >= 0
-          ? Math.floor(raw)
-          : null;
-      const currentPage = parse(req.body?.currentPage) ?? 0;
-      const position = parse(req.body?.position);
-
-      const progress = db
-        .insert(lessonProgress)
-        .values({ userId: req.user.id, lessonId, currentPage, position })
-        .onConflictDoUpdate({
-          target: [lessonProgress.userId, lessonProgress.lessonId],
-          set: { currentPage, position, openedAt: new Date() },
-        })
-        .returning()
-        .get();
-
-      res.json({ data: progress });
-    } catch (err) {
-      handleServiceError(err, res, next);
-    }
-  },
-);
 
 // GET /api/lessons/:id/progress — current user's progress for a lesson
 router.get(
@@ -114,14 +79,6 @@ router.get(
         return;
       }
 
-      // Build a short preview from the lesson text (collapsed whitespace)
-      const PREVIEW_LIMIT = 180;
-      const collapsed = recent.lesson.textContent.replace(/\s+/g, " ").trim();
-      const preview =
-        collapsed.length > PREVIEW_LIMIT
-          ? collapsed.slice(0, PREVIEW_LIMIT).trimEnd() + "…"
-          : collapsed;
-
       res.json({
         data: {
           currentPage: recent.progress.currentPage,
@@ -131,7 +88,7 @@ router.get(
             title: recent.lesson.title,
             position: recent.lesson.position,
             audioUrl: recent.lesson.audioUrl,
-            preview,
+            preview: previewText(recent.lesson.textContent),
             collection: {
               ...recent.collection,
               sourceLanguage: recent.sourceLanguage,

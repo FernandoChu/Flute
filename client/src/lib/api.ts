@@ -1,4 +1,5 @@
 import { setLoggedInUser } from "./current-user";
+import { setOffline } from "./offline/connection";
 
 const API_BASE = "/api";
 
@@ -12,6 +13,22 @@ export class ApiError extends Error {
     this.code = code;
   }
 }
+
+/** True when the server couldn't be reached. */
+export function isOfflineError(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === "OFFLINE";
+}
+
+/** Called after anything but reading was changed on the server */
+let onServerChange = () => {};
+export function setServerChangeListener(listener: () => void) {
+  onServerChange = listener;
+}
+
+/** A proxy gives these when it can't reach Flute */
+const UNREACHABLE = [502, 503, 504];
+
+const LIBRARY_CHANGES = /^\/(collections|lessons|words|settings\/dictionaries|tts\/generate)\b/;
 
 /** True when a monthly character limit blocked the request. */
 export function isUsageLimitError(err: unknown): err is ApiError {
@@ -32,7 +49,14 @@ export async function apiRequest(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers }).catch(
+    () => null,
+  );
+  if (!res || UNREACHABLE.includes(res.status)) {
+    setOffline(true);
+    throw new ApiError("Can't reach Flute. Are you offline?", 0, "OFFLINE");
+  }
+  setOffline(false);
   if (!res.ok) {
     // The session has ended: go to the login page
     if (res.status === 401) setLoggedInUser(null);
@@ -43,6 +67,8 @@ export async function apiRequest(
       body?.error?.code,
     );
   }
+  if ((options.method ?? "GET") !== "GET" && LIBRARY_CHANGES.test(path))
+    onServerChange();
   return res;
 }
 

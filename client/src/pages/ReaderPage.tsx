@@ -14,7 +14,14 @@ import {
   mapWordsToSentences,
   WordStatus,
 } from "shared";
-import { apiFetch } from "../lib/api";
+import { apiFetch, isOfflineError } from "../lib/api";
+import { makeChange } from "../lib/offline/changes";
+import {
+  copiedDictionaries,
+  copiedLesson,
+  copiedProgress,
+  fetchOrCopy,
+} from "../lib/offline/copy";
 import { useToast } from "../components/Toast";
 import {
   useWordStatuses,
@@ -371,16 +378,19 @@ export default function ReaderPage({
   );
   const generateTts = useGenerateTts(lessonId, showError);
 
-  const { data: lesson, isLoading } = useQuery({
+  const { data: lesson, isLoading, error: lessonError } = useQuery({
     queryKey: ["lesson", lessonId],
-    queryFn: () => apiFetch<{ data: LessonDetail }>(`/lessons/${lessonId}`),
+    queryFn: () =>
+      fetchOrCopy<LessonDetail>(`/lessons/${lessonId}`, copiedLesson(lessonId)),
   });
 
-  const progressKey = ["lesson-progress", lessonId];
   const { data: progressData } = useQuery({
-    queryKey: progressKey,
+    queryKey: ["lesson-progress", lessonId],
     queryFn: () =>
-      apiFetch<{ data: SavedPlace | null }>(`/lessons/${lessonId}/progress`),
+      fetchOrCopy<SavedPlace | null>(
+        `/lessons/${lessonId}/progress`,
+        copiedProgress(lessonId),
+      ),
     // After that, the lesson may have been read further on another device
     gcTime: 60_000,
   });
@@ -398,24 +408,6 @@ export default function ReaderPage({
       : progressData && (progressData.data ?? lessonStart);
 
   const queryClient = useQueryClient();
-  const saveProgress = useMutation({
-    mutationFn: (place: SavedPlace) =>
-      apiFetch(`/lessons/${lessonId}/progress`, {
-        method: "PUT",
-        body: JSON.stringify(place),
-        keepalive: true, // Also when the app is being closed
-      }),
-    // Send one at a time, so the last place is the one that's kept
-    scope: { id: `lesson-progress-${lessonId}` },
-    onMutate: (place) => {
-      // Reopening the lesson restores the place from this cache
-      queryClient.setQueryData(progressKey, { data: place });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["progress-recent"] });
-    },
-  });
-
   const fullText = lesson?.data.textContent ?? "";
   const {
     page,
@@ -433,10 +425,13 @@ export default function ReaderPage({
   const savePlace = useCallback(
     (position: number) => {
       setPosition(position);
-      saveProgress.mutate({ currentPage, position });
+      // Reopening the lesson restores the place from this cache
+      queryClient.setQueryData(["lesson-progress", lessonId], {
+        data: { currentPage, position },
+      });
+      makeChange({ type: "progress", lessonId, currentPage, position });
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currentPage],
+    [currentPage, lessonId, queryClient],
   );
   const scrollToPosition = useReadingPosition(
     textContainerRef,
@@ -475,9 +470,10 @@ export default function ReaderPage({
   const { data: dictionaryData } = useQuery({
     queryKey: ["dictionaries"],
     queryFn: () =>
-      apiFetch<{
-        data: { languageId: number; label: string; urlTemplate: string }[];
-      }>("/settings/dictionaries"),
+      fetchOrCopy<{ languageId: number; label: string; urlTemplate: string }[]>(
+        "/settings/dictionaries",
+        copiedDictionaries,
+      ),
   });
   const dictionaryLinks = useMemo(
     () =>
@@ -494,20 +490,16 @@ export default function ReaderPage({
 
   // Save changes to a word, along with the sentence it was first seen in
   const saveWord = useCallback(
-    async (term: string, data: WordChanges) => {
+    (term: string, data: WordChanges) => {
       const needsSentence = wordsLoaded && !getWord(term)?.contextSentence;
-      try {
-        await updateWord(term, {
-          ...data,
-          contextSentence: needsSentence
-            ? (extractSentence(page.text, term) ?? undefined)
-            : undefined,
-        });
-      } catch (err) {
-        showError(err);
-      }
+      updateWord(term, {
+        ...data,
+        contextSentence: needsSentence
+          ? (extractSentence(page.text, term) ?? undefined)
+          : undefined,
+      });
     },
-    [getWord, updateWord, wordsLoaded, page.text, showError],
+    [getWord, updateWord, wordsLoaded, page.text],
   );
 
   const handleSetStatus = useCallback(
@@ -627,8 +619,9 @@ export default function ReaderPage({
     const words = [...mapWordsToSentences(page.text)]
       .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
       .map(([term, contextSentence]) => ({ term, contextSentence }));
-    markKnown(words).then(rememberMarked, showError);
-  }, [page.text, getWord, markKnown, showError]);
+    const marked = markKnown(words);
+    if (marked) rememberMarked(marked);
+  }, [page.text, getWord, markKnown]);
 
   const handleNextPage = useCallback(() => {
     handleDone();
@@ -667,6 +660,7 @@ export default function ReaderPage({
     setWordPopupTarget({ term, element });
   }
 
+  const toldOffline = useRef(false);
   const persistedTranslationsRef = useRef(persistedTranslations);
   persistedTranslationsRef.current = persistedTranslations;
   const phraseGroupsRef = useRef(phraseGroups);
@@ -717,9 +711,14 @@ export default function ReaderPage({
       })
       .catch((err) => {
         resolvePlaceholder(null);
-        showError(err);
+        // Once is enough: the reader may just want to see or change the status
+        if (isOfflineError(err)) {
+          if (toldOffline.current) return;
+          toldOffline.current = true;
+          toast("New words can't be translated offline.", "info");
+        } else showError(err);
       });
-  }, [popup, getWord, saveWord, lesson, wordsLoaded, showError]);
+  }, [popup, getWord, saveWord, lesson, wordsLoaded, showError, toast]);
 
   useEffect(() => {
     const container = textContainerRef.current;
@@ -810,8 +809,8 @@ export default function ReaderPage({
   );
 
   const handleUpdateWord = useCallback(
-    async (data: WordChanges) => {
-      if (wordPopupTarget) await saveWord(wordPopupTarget.term, data);
+    (data: WordChanges) => {
+      if (wordPopupTarget) saveWord(wordPopupTarget.term, data);
     },
     [wordPopupTarget, saveWord],
   );
@@ -837,7 +836,11 @@ export default function ReaderPage({
             textTransform: "uppercase",
           }}
         >
-          {isLoading ? "Loading lesson…" : "Lesson not found"}
+          {isLoading
+            ? "Loading lesson…"
+            : isOfflineError(lessonError)
+              ? "You're offline, and this lesson isn't saved on this device yet"
+              : "Lesson not found"}
         </div>
         <TabBar />
       </>
@@ -886,9 +889,8 @@ export default function ReaderPage({
   } else if (lastMarked) {
     undoItems.push({
       label: `Undo ${lastMarked.count} ${lastMarked.count === 1 ? "word" : "words"} marked known`,
-      disabled: lastMarked.state === "undoing",
       keepOpen: true,
-      onClick: () => undoLastMarked().catch(showError),
+      onClick: undoLastMarked,
     });
   }
   if (undoItems.length > 0) undoItems.push("sep");

@@ -13,13 +13,11 @@ const STATUS_BUTTONS: { key: number; short: string; hue: string }[] = [
 interface StatusButtonsProps {
   status: number;
   onChange: (status: number) => void;
-  disabled?: boolean;
 }
 
 export default function StatusButtons({
   status,
   onChange,
-  disabled = false,
 }: StatusButtonsProps) {
   return (
     <div className="flex gap-1">
@@ -27,12 +25,11 @@ export default function StatusButtons({
         <button
           key={st.key}
           onClick={() => onChange(st.key)}
-          disabled={disabled}
-          className={`sans inline-flex flex-1 items-center justify-center gap-1 rounded-[5px] border py-2 text-[12px] font-medium transition-all duration-100 pointer-coarse:min-h-10 pointer-coarse:text-[14px] ${
+          className={`sans inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-[5px] border py-2 text-[12px] font-medium transition-all duration-100 pointer-coarse:min-h-10 pointer-coarse:text-[14px] ${
             st.key === status
               ? "border-ink bg-ink text-paper"
               : "border-rule bg-paper text-ink-soft"
-          } ${disabled ? "cursor-default opacity-60" : "cursor-pointer"}`}
+          }`}
           title={`Status ${st.short}`}
         >
           <span
