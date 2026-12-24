@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { BunSqliteAdapter } from "./bun-sqlite-adapter";
 
-// Needs the generated Prisma client (`npx prisma generate`)
+// Needs the generated Prisma client (`bunx prisma generate`)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flute-test-"));
 process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.MONTHLY_TRANSLATION_CHARS_PER_USER = "100";
 process.env.MONTHLY_TRANSLATION_CHARS_TOTAL = "150";
 
 const migrations = path.join(__dirname, "../prisma/migrations");
-const sqlite = await new PrismaBetterSqlite3({ url: process.env.DATABASE_FILE }).connect();
+const sqlite = await new BunSqliteAdapter(process.env.DATABASE_FILE).connect();
 for (const name of fs.readdirSync(migrations).sort()) {
   const file = path.join(migrations, name, "migration.sql");
   if (fs.existsSync(file)) await sqlite.executeScript(fs.readFileSync(file, "utf-8"));

@@ -7,10 +7,17 @@
     "client"
   ],
   "scripts": {
-    "dev": "concurrently -n server,client -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
-    "dev:server": "npm run dev -w server",
-    "dev:client": "npm run dev -w client",
-    "test": "npm run test -w shared && npm run test -w server"
+    "dev": "concurrently -n server,client -c blue,green \"bun run dev:server\" \"bun run dev:client\"",
+    "dev:server": "bun run --cwd server dev",
+    "dev:client": "bun run --cwd client dev",
+    "test": "bun run --cwd shared test && bun run --cwd server test",
+    "typecheck": "bun run --cwd server typecheck",
+    "build": "bun run --cwd client build",
+    "db:migrate": "bun run --cwd server db:migrate",
+    "db:seed": "bun run --cwd server db:seed",
+    "db:studio": "bun run --cwd server db:studio",
+    "user": "bun run --cwd server user",
+    "import-postgres": "bun run --cwd server import-postgres"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

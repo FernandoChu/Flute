@@ -1,6 +1,6 @@
 /**
  * Create a user, or set the password of an existing one:
- *   npm run user -w server -- <username>
+ *   bun run user <username>
  */
 import { createInterface } from "node:readline";
 import { prisma } from "../db.js";
@@ -36,7 +36,7 @@ async function readPasswords(): Promise<[string, string]> {
 const username = process.argv[2]?.trim().toLowerCase() ?? "";
 if (!/^[a-z0-9_-]{2,30}$/.test(username)) {
   fail(
-    "Usage: npm run user -w server -- <username>\n" +
+    "Usage: bun run user <username>\n" +
       "Usernames have 2-30 letters, numbers, hyphens or underscores.",
   );
 }

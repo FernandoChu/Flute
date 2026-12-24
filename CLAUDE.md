@@ -10,31 +10,28 @@ Flute is a LingQ-style language learning app for reading-based study. Users impo
 
 ```bash
 # Development (from repo root)
-npm run dev              # Start both server (3001) and client (5173) concurrently
-npm run dev:server       # Server only
-npm run dev:client       # Client only
+bun install
+bun run dev              # Start both server (3001) and client (5173) concurrently
+bun run dev:server       # Server only
+bun run dev:client       # Client only
 
-# Testing
-npm run test             # Run tests in shared + server workspaces
-npm run test -w server   # Server tests only
-npm run test -w shared   # Shared tests only
+# Checks
+bun run test             # Run tests in shared + server workspaces
+bun run typecheck        # Type-check the server
+bun run build            # Type-check and build the client (tsc + vite build)
 
-# Database (from root or server workspace)
-npm run db:migrate -w server   # Create or update the database and Prisma client
-npm run db:seed -w server      # Seed 20 languages
-npm run db:studio -w server    # Visual DB editor
+# Database
+bun run db:migrate       # Create or update the database and Prisma client
+bun run db:seed          # Seed 20 languages
+bun run db:studio        # Visual DB editor
 
 # Accounts
-npm run user -w server -- <username>   # Create a user, or change their password
-
-# Build
-npm run build -w client  # tsc + vite build
-npm run build -w server  # tsc to dist/
+bun run user <username>  # Create a user, or change their password
 ```
 
 ## Architecture
 
-**Monorepo** with npm workspaces: `shared`, `server`, `client`.
+**Monorepo** with Bun workspaces: `shared`, `server`, `client`. Bun is the runtime, package manager and test runner (`bun:test`). It runs TypeScript directly, so only the client is built.
 
 ### shared/
 Types (`WordStatus` enum, entity interfaces), constants (providers, file types), and `tokenizer.ts` (tokenization, word normalization, sentence extraction). Used by both server and client.
@@ -42,8 +39,8 @@ Types (`WordStatus` enum, entity interfaces), constants (providers, file types),
 ### server/
 Express 4 + Prisma ORM + SQLite. Routes in `src/routes/`, services in `src/services/`.
 
-- **Auth**: Password logins. The browser gets a session token in an `httpOnly` cookie; the `Session` table stores its hash. `requireAuth` middleware sets `req.user`. There is no sign-up: accounts are created with `npm run user`
-- **Database access**: `src/db.ts`. All queries share one SQLite connection, and wait while a transaction is open. Inside `prisma.$transaction(async (tx) => …)` only use `tx`, or it hangs. `skipDuplicates` and `mode: "insensitive"` don't exist for SQLite
+- **Auth**: Password logins. The browser gets a session token in an `httpOnly` cookie; the `Session` table stores its hash. `requireAuth` middleware sets `req.user`. There is no sign-up: accounts are created with `bun run user`
+- **Database access**: `src/db.ts`, through our own Prisma adapter for `bun:sqlite` in `src/bun-sqlite-adapter.ts`. All queries share one SQLite connection, and wait while a transaction is open. Inside `prisma.$transaction(async (tx) => …)` only use `tx`, or it hangs. `skipDuplicates` and `mode: "insensitive"` don't exist for SQLite
 - **Translation**: Provider pattern (`src/services/translation/`) — factory returns Google or DeepL provider based on user's stored API key. Keys encrypted with AES-256-GCM via `encryption.ts`
 - **Usage limits**: every billed provider call goes through `withUsageLimit()` (`src/services/usage/`), which counts characters per user, provider and month in `ApiUsage`
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting

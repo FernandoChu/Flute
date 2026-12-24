@@ -1,6 +1,6 @@
 /**
  * Copy everything from the Postgres database that Flute used to have:
- *   npm run import-postgres -w server -- <postgres url>
+ *   bun run import-postgres <postgres url>
  * The URL defaults to DATABASE_URL. Postgres is only read, and the import is
  * refused if the SQLite database already has users.
  */
@@ -31,7 +31,7 @@ const toCamelCase = (s: string) => s.replace(/_(\w)/g, (_, c) => c.toUpperCase()
 
 const url = process.argv[2] ?? process.env.DATABASE_URL;
 if (!url?.startsWith("postgres")) {
-  console.error("Usage: npm run import-postgres -w server -- <postgres url>");
+  console.error("Usage: bun run import-postgres <postgres url>");
   process.exit(1);
 }
 if ((await prisma.user.count()) > 0) {
@@ -86,7 +86,7 @@ try {
 }
 
 const users = await prisma.user.findMany({ orderBy: { username: "asc" } });
-console.log("Done. Set a password for each user with `npm run user -w server -- <username>`:");
+console.log("Done. Set a password for each user with `bun run user <username>`:");
 for (const user of users) console.log(`  ${user.username}`);
 await source.end();
 await prisma.$disconnect();

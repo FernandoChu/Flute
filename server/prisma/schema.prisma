@@ -10,7 +10,7 @@ datasource db {
 model User {
   id              String       @id @default(uuid())
   username        String       @unique
-  /// Null until a password is set with `npm run user`; can't log in until then
+  /// Null until a password is set with `bun run user`; can't log in until then
   passwordHash    String?      @map("password_hash")
   nativeLanguageId Int?        @map("native_language_id")
   studyLanguageId  Int?        @map("study_language_id")

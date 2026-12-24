@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "bun:test";
 import { splitText, voiceForLanguage } from "./google-tts.provider";
 
 const bytes = (s: string) => Buffer.byteLength(s, "utf-8");

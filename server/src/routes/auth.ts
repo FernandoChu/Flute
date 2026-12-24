@@ -14,7 +14,7 @@ const router = Router();
 const throttle = new LoginThrottle();
 
 // POST /api/auth/login — { username, password }
-// Accounts are created on the server, with `npm run user`.
+// Accounts are created on the server, with `bun run user`.
 router.post("/login", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { username, password } = req.body;

@@ -270,7 +270,7 @@ export default function LoginPage() {
           >
             Accounts and passwords are set on the server, with{" "}
             <code className="mono" style={{ fontSize: 12 }}>
-              npm run user
+              bun run user
             </code>
             .
           </p>

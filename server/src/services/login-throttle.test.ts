@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "bun:test";
 import { LoginThrottle } from "./login-throttle";
 
 const attempts = (t: LoginThrottle, n: number, address: string, user: string, now = 0) =>

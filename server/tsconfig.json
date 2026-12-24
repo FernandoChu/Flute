@@ -1,8 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "outDir": "./dist",
-    "rootDirs": ["./src", "./prisma/generated"]
+    "noEmit": true
   },
-  "include": ["src", "prisma/generated"]
+  "include": ["src", "prisma"]
 }
