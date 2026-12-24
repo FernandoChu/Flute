@@ -959,12 +959,15 @@ export default function ReaderPage({ lessonId }: { lessonId: string }) {
             >
               {wordCount.toLocaleString()} words · ~{readingMinutes} min
             </div>
-            <div style={{ flex: 1 }} />
             <button
               onClick={() => setShowEditModal(true)}
               title="Edit lesson"
               className="btn btn-ghost"
-              style={{ padding: "6px 10px", color: "var(--ink-faint)" }}
+              style={{
+                marginLeft: "auto",
+                padding: "6px 10px",
+                color: "var(--ink-faint)",
+              }}
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

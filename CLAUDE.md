@@ -52,6 +52,8 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 - **Word state**: `useWordStatuses` hook uses `useSyncExternalStore` with an external store to avoid O(n) re-renders — each `WordToken` subscribes only to its own term
 - **Auth state**: `useAuth` hook; `lib/current-user.ts` keeps the username in localStorage to choose which pages to show, synced across tabs
+- **Touch**: `lib/touch.ts` tells whether the last press was a finger. Then `useTextSelection` selects phrases by holding and dragging, and `SelectionBar` replaces the keyboard shortcuts
+- **Phones**: below Tailwind's `sm`, `TabBar` replaces the navigation at the top. Anything fixed to the bottom has to stay above `--bottom-bar`. Inline styles can't have breakpoints, so use classes for layout. Classes in `index.css` override Tailwind's
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`
 

@@ -400,7 +400,7 @@ export default function ReviewPage() {
               color: "var(--ink-faint)",
               textDecoration: "none",
             }}
-            className="mono"
+            className="mono tap"
           >
             ← Back to Library
           </Link>

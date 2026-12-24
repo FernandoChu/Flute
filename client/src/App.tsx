@@ -9,8 +9,15 @@ import ReviewPage from "./pages/ReviewPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
-import { useReaderSettings } from "./hooks/useReaderSettings";
+import { useReaderSettings, type Theme } from "./hooks/useReaderSettings";
 import { apiFetch } from "./lib/api";
+
+/** --paper of each theme, for the status bar of phones */
+const THEME_COLORS: Record<Theme, string> = {
+  paper: "#fcf9f3",
+  sepia: "#faeede",
+  dark: "#171310",
+};
 
 export default function App() {
   const { isLoggedIn, username } = useAuth();
@@ -18,6 +25,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", THEME_COLORS[settings.theme]);
   }, [settings.theme]);
 
   // The session may have ended since the last visit. If so, this request fails

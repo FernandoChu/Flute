@@ -66,6 +66,13 @@ services.caddy.virtualHosts."flute.example.com".extraConfig = ''
 ```
 Create your account with `sudo flute-user <username>`. The database and audio are in `/var/lib/flute`; stop the service before copying them. The other options are described in `nix/module.nix`.
 
+### On your phone
+
+Open Flute in the browser of your phone and choose "Add to Home screen" (Chrome: in the menu; Safari: under Share). It then opens full screen, like an app. On Android this needs HTTPS. Reading still needs a connection to your server.
+
+- Tap a word to translate it. The bar at the bottom sets its status, reads it out and translates its sentence.
+- Hold a word and drag to translate a phrase. Hold a word without dragging to open its details.
+
 ### Updating from a version with Postgres
 
 Flute used to have a Postgres database and no passwords. After `git pull`, and before starting the new version:
