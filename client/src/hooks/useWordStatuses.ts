@@ -39,8 +39,36 @@ function createWordStore() {
       for (const w of wordList) words.set(w.term, w);
       notify();
     },
+    removeWords(wordList: Word[]) {
+      for (const w of wordList) words.delete(w.term);
+      notify();
+    },
     getWord: (term: string): Word | undefined => words.get(term),
   };
+}
+
+type WordStore = ReturnType<typeof createWordStore>;
+
+/** The stores in use, by language. Undo can be pressed in the next lesson. */
+const openStores = new Map<WordStore, number>();
+
+/** Words that `markKnown` changed */
+export interface MarkedWords {
+  created: string[];
+  updated: string[];
+}
+
+/** Undo `markKnown` */
+export async function unmarkKnown(changed: MarkedWords): Promise<void> {
+  const { data } = await apiFetch<{ data: { deleted: Word[]; reset: Word[] } }>(
+    "/words/unmark-known",
+    { method: "POST", body: JSON.stringify(changed) },
+  );
+  for (const [store, languageId] of openStores) {
+    const inLanguage = (w: Word) => w.languageId === languageId;
+    store.removeWords(data.deleted.filter(inLanguage));
+    store.setWords(data.reset.filter(inLanguage));
+  }
 }
 
 export interface WordChanges {
@@ -61,6 +89,7 @@ export function useWordStatuses(languageId: number | null) {
   useEffect(() => {
     if (!languageId) return;
 
+    openStores.set(store, languageId);
     let cancelled = false;
     apiFetch<{ data: Word[] }>(`/words?languageId=${languageId}`).then(
       (res) => {
@@ -76,6 +105,7 @@ export function useWordStatuses(languageId: number | null) {
 
     return () => {
       cancelled = true;
+      openStores.delete(store);
     };
   }, [languageId, store, toast]);
 
@@ -103,15 +133,23 @@ export function useWordStatuses(languageId: number | null) {
     [languageId, store],
   );
 
-  /** Mark words as Known. The server leaves words with another status alone. */
+  /**
+   * Mark words as Known. The server leaves words with another status alone, and
+   * tells which ones it changed.
+   */
   const markKnown = useCallback(
-    async (words: { term: string; contextSentence?: string }[]) => {
-      if (words.length === 0) return;
-      const res = await apiFetch<{ data: Word[] }>("/words/mark-known", {
+    async (
+      words: { term: string; contextSentence?: string }[],
+    ): Promise<MarkedWords> => {
+      if (words.length === 0) return { created: [], updated: [] };
+      const { data } = await apiFetch<{
+        data: { words: Word[]; changed: MarkedWords };
+      }>("/words/mark-known", {
         method: "POST",
         body: JSON.stringify({ languageId, words }),
       });
-      store.setWords(res.data);
+      store.setWords(data.words);
+      return data.changed;
     },
     [languageId, store],
   );

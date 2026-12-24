@@ -467,6 +467,14 @@ select {
 .page-title-small {
   font-size: 40px;
 }
+.toasts {
+  bottom: calc(var(--bottom-bar) + 16px);
+}
+/* Don't cover the buttons for the selected word */
+body:has(.selection-bar) .toasts {
+  bottom: auto;
+  top: calc(16px + env(safe-area-inset-top));
+}
 .no-scrollbar {
   scrollbar-width: none;
 }

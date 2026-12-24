@@ -13,7 +13,7 @@ const { closeDatabase, db, transaction } = await import("./db");
 const { collections, languages, lessons, sessions, users, wordReviews, words } =
   await import("./schema");
 const { withUsageLimit } = await import("./services/usage/usage.service");
-const { createWord, markNewWordsKnown, batchUpdateStatus } = await import("./services/word.service");
+const { createWord, markNewWordsKnown, unmarkKnown, updateWord, batchUpdateStatus } = await import("./services/word.service");
 const { createSession, findSession, deleteSession, SESSION_LIFETIME } = await import("./services/session");
 
 let userId: string;
@@ -122,7 +122,7 @@ describe("words", () => {
     createWord({ userId, languageId, term: "leer", status: 2 });
     createWord({ userId, languageId, term: "nieuw", status: 0, translation: "new" });
     const before = Date.now();
-    const saved = markNewWordsKnown(userId, languageId, [
+    const { words: saved, changed } = markNewWordsKnown(userId, languageId, [
       { term: "leer" },
       { term: "nieuw" },
       { term: "zo'n", contextSentence: 'Zo’n "dag".' },
@@ -132,6 +132,28 @@ describe("words", () => {
     expect(byTerm["nieuw"]).toMatchObject({ status: 5, translation: "new" });
     expect(byTerm["zo'n"]).toMatchObject({ status: 5, contextSentence: 'Zo’n "dag".' });
     expect(byTerm["zo'n"].createdAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(changed).toEqual({ created: [byTerm["zo'n"].id], updated: [byTerm["nieuw"].id] });
+  });
+
+  it("can be unmarked as known", () => {
+    const statusOf = (term: string) =>
+      db.select().from(words).where(and(eq(words.userId, userId), eq(words.term, term))).get()?.status;
+    createWord({ userId, languageId, term: "al bekend", status: 5 });
+    createWord({ userId, languageId, term: "opgeslagen", status: 0, translation: "saved" });
+    const terms = ["al bekend", "opgeslagen", "ongezien", "vertaald", "veranderd"];
+    const mark = () => markNewWordsKnown(userId, languageId, terms.map((term) => ({ term })));
+    const { words: saved, changed } = mark();
+    const id = (term: string) => saved.find((w) => w.term === term)!.id;
+    updateWord(id("vertaald"), { translation: "translated" });
+    updateWord(id("veranderd"), { status: 3 });
+
+    // Someone else's words stay as they are
+    expect(unmarkKnown(otherId, changed)).toEqual({ deleted: [], reset: [] });
+
+    const { deleted, reset } = unmarkKnown(userId, changed);
+    expect(deleted.map((w) => w.term)).toEqual(["ongezien"]);
+    expect(reset.map((w) => w.term).sort()).toEqual(["opgeslagen", "vertaald"]);
+    expect(terms.map(statusOf)).toEqual([5, 0, undefined, 0, 3]);
   });
 
   it("can be compared by date", () => {

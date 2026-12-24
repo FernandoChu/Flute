@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 import { WordStatus } from "shared";
 import { db, isOneOf, transaction } from "../db.js";
 import { wordReviews, words } from "../schema.js";
@@ -81,7 +81,22 @@ export function markNewWordsKnown(
   languageId: number,
   seen: { term: string; contextSentence?: string }[],
 ) {
+  const terms = seen.map((w) => w.term);
+  const saved = () =>
+    db
+      .select()
+      .from(words)
+      .where(
+        and(
+          eq(words.userId, userId),
+          eq(words.languageId, languageId),
+          isOneOf(words.term, terms),
+        ),
+      )
+      .all();
+
   return transaction(() => {
+    const before = new Map(saved().map((w) => [w.term, w.status]));
     for (const { term, contextSentence } of seen) {
       db.insert(words)
         .values({ userId, languageId, term, contextSentence, status: WordStatus.Known })
@@ -92,17 +107,52 @@ export function markNewWordsKnown(
         })
         .run();
     }
-    return db
-      .select()
-      .from(words)
+    const after = saved();
+    const idsOf = (status: number | undefined) =>
+      after.filter((w) => before.get(w.term) === status).map((w) => w.id);
+    return {
+      words: after,
+      /** What changed, for undoing it */
+      changed: { created: idsOf(undefined), updated: idsOf(WordStatus.New) },
+    };
+  });
+}
+
+/**
+ * Undo `markNewWordsKnown`. Words that were given another status since then
+ * keep it, and so do translations and notes that were added.
+ */
+export function unmarkKnown(
+  userId: string,
+  { created, updated }: { created: string[]; updated: string[] },
+) {
+  return transaction(() => {
+    const deleted = db
+      .delete(words)
       .where(
         and(
           eq(words.userId, userId),
-          eq(words.languageId, languageId),
-          isOneOf(words.term, seen.map((w) => w.term)),
+          isOneOf(words.id, created),
+          eq(words.status, WordStatus.Known),
+          isNull(words.translation),
+          isNull(words.notes),
         ),
       )
+      .returning()
       .all();
+    const reset = db
+      .update(words)
+      .set({ status: WordStatus.New, updatedAt: new Date() })
+      .where(
+        and(
+          eq(words.userId, userId),
+          isOneOf(words.id, [...created, ...updated]),
+          eq(words.status, WordStatus.Known),
+        ),
+      )
+      .returning()
+      .all();
+    return { deleted, reset };
   });
 }
 

@@ -56,7 +56,7 @@ export default function SelectionBar({
       ref={barRef}
       role="toolbar"
       aria-label="Selected text"
-      className="fixed inset-x-0 bottom-0 z-[70] border-t border-rule bg-paper-deep px-4 pt-3 shadow-[var(--shadow-lg)]"
+      className="selection-bar fixed inset-x-0 bottom-0 z-[70] border-t border-rule bg-paper-deep px-4 pt-3 shadow-[var(--shadow-lg)]"
       style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
     >
       <div className="mx-auto flex max-w-[560px] flex-col gap-2.5">

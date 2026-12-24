@@ -9,7 +9,11 @@ import {
 } from "shared";
 import { apiFetch, apiRequest } from "../lib/api";
 import { useToast } from "../components/Toast";
-import { useWordStatuses, type WordChanges } from "../hooks/useWordStatuses";
+import {
+  unmarkKnown,
+  useWordStatuses,
+  type WordChanges,
+} from "../hooks/useWordStatuses";
 import { useTextSelection } from "../hooks/useTextSelection";
 import {
   getSentenceWords,
@@ -619,8 +623,15 @@ export default function ReaderPage({
     const words = [...mapWordsToSentences(page.text)]
       .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
       .map(([term, contextSentence]) => ({ term, contextSentence }));
-    markKnown(words).catch(showError);
-  }, [page.text, getWord, markKnown, showError]);
+    markKnown(words).then((changed) => {
+      const count = changed.created.length + changed.updated.length;
+      if (count === 0) return;
+      toast(`${count} ${count === 1 ? "word" : "words"} marked known`, "info", {
+        label: "Undo",
+        onClick: () => unmarkKnown(changed).catch(showError),
+      });
+    }, showError);
+  }, [page.text, getWord, markKnown, showError, toast]);
 
   const handleNextPage = useCallback(() => {
     handleDone();
