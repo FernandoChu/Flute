@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CHAT_LIMITS } from "shared";
 import { apiFetch } from "../../lib/api";
 import { shrinkPicture, type Message } from "../../lib/chat-draft";
@@ -24,7 +24,11 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-const square = "btn h-10 w-10 shrink-0 p-0!";
+/** A bit more than one line */
+const ONE_LINE_PX = 50;
+
+const button =
+  "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border-0 bg-transparent p-0 text-ink-soft hover:text-ink";
 
 /** Where messages to Claude are written */
 export default function Composer({
@@ -35,10 +39,10 @@ export default function Composer({
   onSend,
   onStop,
   placeholder,
-  rows = 1,
   busy = false,
   autoFocus = false,
   pickPicture,
+  onSettings,
 }: {
   text: string;
   onTextChange: (text: string) => void;
@@ -48,12 +52,13 @@ export default function Composer({
   /** Given while Claude is answering */
   onStop?: () => void;
   placeholder: string;
-  rows?: number;
   /** A message can be written, but not sent */
   busy?: boolean;
   autoFocus?: boolean;
   /** Gets a function that opens the choice of pictures */
   pickPicture?: (pick: () => void) => void;
+  /** Where there's no room to always show the settings */
+  onSettings?: () => void;
 }) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -73,13 +78,19 @@ export default function Composer({
     };
   }, [offline]);
 
+  /** Longer text gets the full width, with the buttons below it */
+  const [long, setLong] = useState(false);
+
   // As high as its text
   useLayoutEffect(() => {
     const el = textRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight + 2, 180)}px`;
-  }, [text]);
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    // It stays like that until it's empty, or it could go back and forth
+    if (!text) setLong(false);
+    else if (el.scrollHeight > ONE_LINE_PX) setLong(true);
+  }, [text, long]);
 
   useEffect(() => {
     // It would open the keyboard
@@ -108,9 +119,10 @@ export default function Composer({
         e.preventDefault();
         send();
       }}
+      className="composer rounded-[10px] border border-rule bg-paper-sunk p-[3px] focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--accent-wash)]"
     >
       {picture && (
-        <div className="relative mb-2 inline-block">
+        <div className="relative m-2 inline-block">
           <img
             src={picture}
             alt="The picture to send"
@@ -120,13 +132,13 @@ export default function Composer({
             type="button"
             onClick={() => onPictureChange(undefined)}
             aria-label="Remove picture"
-            className="tap absolute -right-2.5 -top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-rule bg-paper p-0 text-[16px] leading-none text-ink"
+            className="absolute -right-2.5 -top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-rule bg-paper p-0 text-[16px] leading-none text-ink"
           >
             ×
           </button>
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className={`flex items-end ${long ? "flex-wrap justify-end" : ""}`}>
         <input
           ref={fileRef}
           type="file"
@@ -142,7 +154,7 @@ export default function Composer({
           onClick={() => fileRef.current?.click()}
           aria-label="Add a picture"
           title="Add a picture"
-          className={square}
+          className={`${button} ${long ? "mr-auto" : ""}`}
         >
           <Icon>
             <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A1.5 1.5 0 0 1 20 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
@@ -152,7 +164,7 @@ export default function Composer({
         <textarea
           ref={textRef}
           value={text}
-          rows={rows}
+          rows={1}
           maxLength={CHAT_LIMITS.message}
           onChange={(e) => onTextChange(e.target.value)}
           onPaste={(e) => {
@@ -168,12 +180,29 @@ export default function Composer({
             e.preventDefault();
             send();
           }}
-          placeholder={offline ? "You're offline. Claude needs a connection." : placeholder}
+          placeholder={offline ? "You're offline" : placeholder}
           aria-label="Your message"
-          className="input nice-scroll min-h-10 min-w-0 flex-1 resize-none text-[15px]! leading-normal"
+          className={`sans nice-scroll min-h-10 min-w-0 resize-none border-0 bg-transparent py-2 text-[15px] leading-6 text-ink ${
+            long ? "order-first basis-full px-2.5" : "flex-1 px-1.5"
+          }`}
         />
+        {onSettings && (
+          <button
+            type="button"
+            onClick={onSettings}
+            aria-label="Chat settings"
+            title="Chat settings"
+            className={`${button} lg:hidden`}
+          >
+            <Icon>
+              <path d="M4 8h9.5M18.5 8H20M4 16h1.5M10.5 16H20" />
+              <circle cx="16" cy="8" r="2.5" />
+              <circle cx="8" cy="16" r="2.5" />
+            </Icon>
+          </button>
+        )}
         {onStop ? (
-          <button type="button" onClick={onStop} aria-label="Stop" title="Stop" className={square}>
+          <button type="button" onClick={onStop} aria-label="Stop" title="Stop" className={button}>
             <span className="block h-3 w-3 rounded-[2px] bg-ink" />
           </button>
         ) : (
@@ -182,7 +211,7 @@ export default function Composer({
             disabled={!canSend}
             aria-label="Send"
             title="Send"
-            className={`${square} btn-primary`}
+            className="btn btn-primary h-10 w-10 shrink-0 rounded-[7px]! p-0!"
           >
             <Icon>
               <path d="M12 19V5M6 11l6-6 6 6" />

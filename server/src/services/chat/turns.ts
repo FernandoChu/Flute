@@ -1,6 +1,6 @@
-import { and, eq, max } from "drizzle-orm";
+import { and, desc, eq, max, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import type { ChatEvent, ChatTurn, TurnState } from "shared";
+import { suggestedNewWords, type ChatEvent, type ChatTurn, type TurnState } from "shared";
 import { db, transaction } from "../../db.js";
 import { chats, chatTurns, lessonProgress, lessons } from "../../schema.js";
 import { AppError } from "../../middleware/errorHandler.js";
@@ -170,6 +170,7 @@ async function run(userId: string, answer: Answer): Promise<void> {
   const turn = turns.at(-1)!;
   const earlier = turns.slice(0, -1);
 
+  const { practise, level, model } = chat.settings;
   const correcting = checkAlongside(chat, turn, earlier.at(-1)?.reply ?? "", answer);
 
   const before = queue;
@@ -191,9 +192,9 @@ async function run(userId: string, answer: Answer): Promise<void> {
         turnId: turn.id,
         previousTurnId: earlier.at(-1)?.id ?? null,
         // What the instructions depend on, apart from random words
-        key: JSON.stringify([chat.settings, chat.words]),
+        key: JSON.stringify([practise, level, model, chat.words]),
         model: chat.settings.model,
-        text: messageText(chat.kind, turn.text, turn.image !== null, tooHard(chat, earlier)),
+        text: messageText(chat.kind, turn.text, turn.image !== null, chat.settings.level, tooHard(chat, earlier)),
         picture: findPicture(turn),
         context: () => contextOf(chat, earlier),
       },
@@ -233,17 +234,38 @@ async function checkAlongside(chat: ChatRow, turn: TurnRow, previous: string, an
 }
 
 const LATEST = 3;
+const EARLIER = 500;
+
+/** What Claude wrote to the user in this language before, in all chats */
+const getEarlierReplies = (chat: ChatRow, except: string[]) =>
+  db
+    .select({ reply: chatTurns.reply })
+    .from(chatTurns)
+    .innerJoin(chats, eq(chats.id, chatTurns.chatId))
+    .where(
+      and(
+        eq(chats.userId, chat.userId),
+        eq(chats.languageId, chat.languageId),
+        notInArray(chatTurns.id, except),
+      ),
+    )
+    .orderBy(desc(chatTurns.createdAt))
+    .limit(EARLIER)
+    .all()
+    .map((t) => t.reply);
 
 function tooHard(chat: ChatRow, turns: TurnRow[]): string[] | null {
   const latest = turns.filter((t) => t.reply).slice(-LATEST);
   if (latest.length < LATEST) return null;
-  return tooManyNewWords(
-    latest.map((t) => t.reply),
-    turns.map((t) => t.text),
-    getVocabulary(chat.userId, chat.languageId),
-    chat.language.code,
-    chat.settings.difficulty,
-  );
+  const { level, newWords } = chat.settings;
+  return tooManyNewWords({
+    replies: latest.map((t) => t.reply),
+    earlier: getEarlierReplies(chat, latest.map((t) => t.id)),
+    written: turns.map((t) => t.text),
+    vocabulary: getVocabulary(chat.userId, chat.languageId),
+    language: chat.language.code,
+    limit: newWords ?? suggestedNewWords(level),
+  });
 }
 
 function findPicture(turn: TurnRow): Picture | undefined {

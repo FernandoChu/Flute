@@ -223,6 +223,11 @@ select {
   border-radius: 3px;
 }
 
+/* The box around it shows this */
+.composer textarea:focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: var(--accent-wash);
   color: var(--ink);

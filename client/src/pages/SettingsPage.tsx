@@ -4,7 +4,7 @@ import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 import { apiFetch } from "../lib/api";
 import { useToast } from "../components/Toast";
 import { useAuth } from "../hooks/useAuth";
-import { useChatStatus } from "../hooks/useChatStatus";
+import { CHAT_STATUS_KEY, useChatStatus } from "../hooks/useChatStatus";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import OfflineSettings from "../components/settings/OfflineSettings";
@@ -932,6 +932,8 @@ export default function SettingsPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["language-prefs"] });
+      // Its level is that of the language
+      queryClient.invalidateQueries({ queryKey: CHAT_STATUS_KEY });
     },
   });
 
@@ -1143,7 +1145,7 @@ export default function SettingsPage() {
           <>
             <Row
               label="New chats"
-              sub="How they start, on all your devices. Each chat can change its own. They use the languages chosen under Languages."
+              sub="How they start, on all your devices. Each chat can change its own. Every language you study has its own level."
             >
               <ChatDefaults />
             </Row>

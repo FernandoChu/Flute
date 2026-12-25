@@ -1,5 +1,5 @@
-import { useState } from "react";
-import type { ChatSettings, PractiseWord } from "shared";
+import { useId, useState } from "react";
+import { suggestedNewWords, type ChatSettings, type Level, type PractiseWord } from "shared";
 import { isTouch } from "../../lib/touch";
 import Choice, { type Options } from "../Choice";
 
@@ -12,26 +12,71 @@ const CORRECTIONS: Options<ChatSettings["corrections"]> = [
   { value: "ask", label: "When I ask" },
   { value: "always", label: "Always" },
 ];
-const DIFFICULTIES: Options<ChatSettings["difficulty"]> = [
-  { value: "easy", label: "Easy" },
-  { value: "right", label: "Just right" },
-  { value: "hard", label: "Hard" },
+const LEVELS: Options<Level> = [
+  { value: "auto", label: "Auto, by how you write" },
+  { value: "a1", label: "A1 – Beginner" },
+  { value: "a2", label: "A2 – Elementary" },
+  { value: "b1", label: "B1 – Intermediate" },
+  { value: "b2", label: "B2 – Upper intermediate" },
+  { value: "c1", label: "C1 – Advanced" },
+  { value: "c2", label: "C2 – Proficient" },
 ];
+const LIMITS = [2, 5, 10, 15, 20, 25, 30];
 const MODELS: Options<ChatSettings["model"]> = [
   { value: "haiku", label: "Haiku" },
   { value: "sonnet", label: "Sonnet" },
   { value: "opus", label: "Opus" },
 ];
 
+/** A setting with too many options for a `Choice` */
+function Select<T extends string>({
+  label,
+  hint,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  options: Options<T>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        className="input"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {hint && <p className="m-0 mt-1.5 text-[12px] leading-[1.4] text-ink-faint">{hint}</p>}
+    </div>
+  );
+}
+
 /** The settings of a chat, or those for new ones */
 export default function ChatOptions({
   settings,
+  language,
   onChange,
   words,
   cameUp,
   className = "",
 }: {
   settings: ChatSettings;
+  /** What the level is for */
+  language?: string;
   onChange: (changes: Partial<ChatSettings>) => void;
   /** The words to practise in this chat */
   words?: PractiseWord[];
@@ -87,12 +132,26 @@ export default function ChatOptions({
         onChange={(v) => onChange({ corrections: v })}
         large={large}
       />
-      <Choice
-        label="Difficulty"
-        options={DIFFICULTIES}
-        value={settings.difficulty}
-        onChange={(v) => onChange({ difficulty: v })}
-        large={large}
+      <Select
+        label={language ? `Level in ${language}` : "Level"}
+        options={LEVELS}
+        value={settings.level}
+        onChange={(level) => onChange({ level })}
+      />
+      <Select
+        label="Words that are new to you"
+        hint="When Claude uses more, Flute asks it for more common ones."
+        options={[
+          { value: "", label: `Up to ${suggestedNewWords(settings.level)}% (suggested)` },
+          // Also one that isn't in the list, if it was set in another way
+          ...[...new Set([...LIMITS, settings.newWords ?? 10])]
+            .filter((limit) => limit < 100)
+            .sort((a, b) => a - b)
+            .map((limit) => ({ value: `${limit}`, label: `Up to ${limit}%` })),
+          { value: "100", label: "Any number" },
+        ]}
+        value={`${settings.newWords ?? ""}`}
+        onChange={(v) => onChange({ newWords: v ? Number(v) : null })}
       />
       <Choice
         label="Model"

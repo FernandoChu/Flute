@@ -47,9 +47,11 @@ const selectChats = () =>
     .leftJoin(lessons, eq(lessons.id, chats.lessonId));
 
 function findChat(userId: string, id: string) {
-  return selectChats()
+  const chat = selectChats()
     .where(and(eq(chats.id, id), eq(chats.userId, userId)))
     .get();
+  // Older chats don't have all settings
+  return chat && { ...chat, settings: readChatSettings(chat.settings) };
 }
 
 /** Throws unless the chat exists and belongs to the user. */
@@ -128,19 +130,35 @@ export function readChat(userId: string, id: string): Chat {
   });
 }
 
-export function getDefaults(userId: string): ChatSettings {
-  const user = db
+export const findLanguage = (id: number | null) =>
+  (id && db.select().from(languages).where(eq(languages.id, id)).get()) || null;
+
+const getSaved = (userId: string) =>
+  db
     .select({ settings: users.chatSettings })
     .from(users)
     .where(eq(users.id, userId))
-    .get();
-  return readChatSettings(user?.settings);
+    .get()?.settings;
+
+/** The settings of new chats. Each language has its own level. */
+export function getDefaults(userId: string, languageId: number | null): ChatSettings {
+  const saved = getSaved(userId);
+  return readChatSettings({ ...saved, level: saved?.levels?.[languageId ?? 0] ?? "auto" });
 }
 
-export function setDefaults(userId: string, changes: unknown): ChatSettings {
+export function setDefaults(
+  userId: string,
+  languageId: number | null,
+  changes: unknown,
+): ChatSettings {
   return transaction(() => {
-    const settings = readChatSettings(changes, getDefaults(userId));
-    db.update(users).set({ chatSettings: settings }).where(eq(users.id, userId)).run();
+    const settings = readChatSettings(changes, getDefaults(userId, languageId));
+    const { level, ...others } = settings;
+    const levels = { ...getSaved(userId)?.levels, ...(languageId && { [languageId]: level }) };
+    db.update(users)
+      .set({ chatSettings: { ...others, levels } })
+      .where(eq(users.id, userId))
+      .run();
     return settings;
   });
 }
@@ -164,7 +182,15 @@ export function createChat(
     scenario,
     title,
     lessonId,
-  }: { kind: ChatKind; scenario?: string; title?: string; lessonId?: string },
+    settings: changes,
+  }: {
+    kind: ChatKind;
+    scenario?: string;
+    title?: string;
+    lessonId?: string;
+    /** What should be different from the user's defaults */
+    settings?: Record<string, unknown>;
+  },
 ): Chat {
   const id = transaction(() => {
     let languageId = user.studyLanguageId;
@@ -191,7 +217,10 @@ export function createChat(
     if (!languageId || !nativeLanguageId)
       throw new AppError("First choose your languages, in Settings → Languages.", 400);
 
-    const settings = getDefaults(user.id);
+    const defaults = getDefaults(user.id, languageId);
+    const settings = readChatSettings(changes, defaults);
+    // The level was chosen for the language that they're studying
+    if (languageId !== user.studyLanguageId) settings.level = defaults.level;
     if (kind === "words") settings.practise = true;
     const practised = settings.practise ? wordsToPractise(user.id, languageId) : null;
     if (kind === "words" && practised!.length === 0)

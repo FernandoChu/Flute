@@ -8,7 +8,7 @@ import { useToast } from "../Toast";
 
 /** How new chats start. Saved on the server, for all devices. */
 export function ChatDefaults() {
-  const { settings } = useChatStatus();
+  const { settings, language } = useChatStatus();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -27,7 +27,14 @@ export function ChatDefaults() {
     }
   };
 
-  return <ChatOptions settings={settings} onChange={change} className="max-w-[420px]" />;
+  return (
+    <ChatOptions
+      settings={settings}
+      language={language?.name}
+      onChange={change}
+      className="max-w-[420px]"
+    />
+  );
 }
 
 export function ClaudePlan() {

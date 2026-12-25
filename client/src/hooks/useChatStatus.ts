@@ -29,6 +29,7 @@ export function useChatStatus(): ChatStatus {
     data ?? {
       enabled: !!username && localStorage.getItem(STORAGE_KEY) === username,
       settings: DEFAULT_CHAT_SETTINGS,
+      language: null,
       usage: null,
     }
   );

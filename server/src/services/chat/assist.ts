@@ -92,7 +92,7 @@ export async function suggestReplies(chat: ChatRow): Promise<SuggestedReply[]> {
     instructions: suggestionInstructions(
       chat.language.name,
       chat.nativeLanguage.name,
-      chat.settings.difficulty,
+      chat.settings.level,
     ),
     text: `${chat.scenario ? `<situation>${chat.scenario}</situation>\n` : ""}<conversation>\n${conversation}\n</conversation>`,
     answer: z.object({

@@ -14,6 +14,9 @@ const TOKENS_PER_TEXT = 10_000;
 const small =
   "sans tap inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] text-ink-faint hover:text-ink disabled:cursor-default disabled:opacity-60";
 
+const checkClass =
+  "sans tap inline-flex h-5 cursor-pointer items-center rounded-full border-0 bg-paper-sunk px-2 py-0 align-middle text-[12px] leading-none text-ink-soft hover:text-ink disabled:cursor-default disabled:opacity-60";
+
 type TextProps = Omit<ComponentProps<typeof TokenizedText>, "text" | "tokenOffset">;
 
 /** A message from the user, and what Claude answered */
@@ -126,7 +129,7 @@ export default function Turn({
             !running &&
             turn.error?.code !== "OFFLINE" && (
               <div className="mt-1.5 text-right">
-                <button onClick={check} disabled={waitingFor === "check"} className={small}>
+                <button onClick={check} disabled={waitingFor === "check"} className={checkClass}>
                   {waitingFor === "check" ? "Checking…" : "Check"}
                 </button>
               </div>

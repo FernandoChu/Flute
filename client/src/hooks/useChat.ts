@@ -199,9 +199,16 @@ export function useChat(
       if (document.visibilityState !== "visible" || !last) return;
       if (last.state === "running" || lost.current.has(last.id)) retry(last);
     };
-    const onConnection = () => {
+    const onConnection = async () => {
       const last = getLast();
-      if (!isOffline() && last && lost.current.has(last.id)) retry(last);
+      if (isOffline() || !last) return;
+      if (last.error?.code === "OFFLINE") {
+        // It may have arrived, if the connection was lost just after that
+        const saved = await apiFetch<{ data: Chat }>(`/chats/${chatId}`).catch(() => null);
+        if (!saved?.data.turns.some((t) => t.id === last.id)) return;
+        // Not if it was sent again or taken back in the meantime
+        if (getLast()?.id === last.id && getLast()?.state === "failed") retry(last);
+      } else if (lost.current.has(last.id)) retry(last);
     };
     document.addEventListener("visibilitychange", onVisible);
     const unsubscribe = subscribeToConnection(onConnection);

@@ -5,8 +5,17 @@ describe("readChatSettings", () => {
   it("only takes valid settings", () => {
     expect(readChatSettings(null)).toEqual(DEFAULT_CHAT_SETTINGS);
     expect(
-      readChatSettings({ practise: true, difficulty: "impossible", model: "opus", other: 1 }),
+      readChatSettings({ practise: true, level: "d1", model: "opus", other: 1 }),
     ).toEqual({ ...DEFAULT_CHAT_SETTINGS, practise: true, model: "opus" });
+  });
+
+  it("takes a limit in percent, or none", () => {
+    const base = readChatSettings({ newWords: 20 });
+    const limit = (newWords: unknown) => readChatSettings({ newWords }, base).newWords;
+    expect(base.newWords).toBe(20);
+    expect(limit(5)).toBe(5);
+    expect(limit(null)).toBeNull();
+    for (const wrong of [0, 101, 7.5, "10", undefined]) expect(limit(wrong)).toBe(20);
   });
 
   it("keeps the settings that aren't given", () => {

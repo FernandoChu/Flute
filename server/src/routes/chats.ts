@@ -11,6 +11,7 @@ import {
   deleteChat,
   finishChat,
   getChat,
+  findLanguage,
   getDefaults,
   getRecap,
   listChats,
@@ -62,7 +63,8 @@ router.get(
     const enabled = isEnabled(req);
     return {
       enabled,
-      settings: getDefaults(req.user.id),
+      settings: getDefaults(req.user.id, req.user.studyLanguageId),
+      language: findLanguage(req.user.studyLanguageId),
       usage: enabled ? getProvider().usage() : null,
     };
   }),
@@ -73,8 +75,12 @@ router.use((req, res, next) => {
   res.status(404).json({ error: { message: "Chatting is off for this account" } });
 });
 
-// PUT /api/chats/settings: the defaults for new chats
-router.put("/settings", respond((req) => setDefaults(req.user.id, req.body)));
+// PUT /api/chats/settings: the defaults for new chats. The level is for the
+// language that the user is studying now.
+router.put(
+  "/settings",
+  respond((req) => setDefaults(req.user.id, req.user.studyLanguageId, req.body)),
+);
 
 // POST /api/chats/explain: about a lesson, outside of a chat
 const explainBody = z
@@ -91,7 +97,7 @@ router.post(
   respond(async (req) => {
     const body = read(explainBody, req.body);
     assertOwnership(req.user.id, "lesson", body.lessonId);
-    const { model } = getDefaults(req.user.id);
+    const { model } = getDefaults(req.user.id, null);
     return { explanation: await explain({ ...req.user, model }, body) };
   }),
 );
@@ -113,6 +119,7 @@ const newChat = z.object({
   title: text(CHAT_LIMITS.title).optional(),
   scenario: text(CHAT_LIMITS.scenario).optional(),
   lessonId: z.string().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 router.post("/", respond((req) => createChat(req.user, read(newChat, req.body))));
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { AddressInfo, Server } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import express from "express";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Chat, ChatEvent, ChatRecap, ChatSummary, ChatTurn } from "shared";
 import type { ChatProvider, Question, ReplyRequest } from "./provider";
 
@@ -223,7 +223,8 @@ describe("messages", () => {
     claude.answers = [{ corrected: "Hallo!", notes: [{ before: "Halo", after: "Hallo", why: "Two l's", kind: "mistake" }] }];
     const events = await send(chat.id, "Halo!", first);
     expect(events.map((e) => e.type).sort()).toEqual(["correction", "delta", "done", "start", "usage"]);
-    expect(claude.requests[0]).toMatchObject({ text: "Halo!", previousTurnId: null });
+    expect(claude.requests[0]).toMatchObject({ previousTurnId: null });
+    expect(claude.requests[0].text).toStartWith("Halo!\n\n<note-from-flute>");
 
     await send(chat.id, "Goed!");
     expect(claude.requests[1]).toMatchObject({ previousTurnId: first });
@@ -403,6 +404,29 @@ describe("words", () => {
     db.insert(wordReviews).values({ wordId: word.id, ...review }).run();
   };
 
+  it("that are new are limited in what Claude writes", async () => {
+    for (let i = 0; i < 300; i++) addWord(`w${"o".repeat(i)}`, 5);
+    // 22 known words, and 3 of 25 (12%) that are new
+    const known = "w wo woo ".repeat(8).split(" ").slice(0, 22).join(" ");
+    const talk = async (settings: object, newWords: string[]) => {
+      const chat = await start();
+      await call("PUT", `/${chat.id}`, { settings: { corrections: "off", ...settings } });
+      newWords.forEach((word, position) => {
+        const reply = `${known} ${word} ${word} ${word}`;
+        const turn = { chatId: chat.id, id: id(), position, text: "Hoi", reply };
+        db.insert(chatTurns).values({ ...turn, state: "done" }).run();
+      });
+      await send(chat.id, "Hoi");
+      return claude.requests.at(-1)!.text;
+    };
+    const NOTE = "may be new to the learner";
+    expect(await talk({ newWords: 100 }, ["mist", "dauw", "wind"])).not.toContain(NOTE);
+    expect(await talk({ level: "b2" }, ["zee", "duin", "strand"])).not.toContain(NOTE);
+    expect(await talk({}, ["onweer", "bliksem", "hagel"])).toContain("such as onweer, bliksem, hagel.");
+    // Claude used them before
+    expect(await talk({}, ["mist", "onweer", "hagel"])).not.toContain(NOTE);
+  });
+
   it("are only given to Claude when practising them", async () => {
     addWord("fiets", 1);
     addWord("molen", 5, { reps: 5 });
@@ -446,14 +470,46 @@ describe("words", () => {
 describe("settings", () => {
   it("are the defaults for new chats", async () => {
     const before = await start();
-    await call("PUT", "/settings", { corrections: "off", model: "haiku", difficulty: "?" });
+    await call("PUT", "/settings", { corrections: "off", model: "haiku", level: "b1", newWords: 5 });
     expect((await start()).settings).toEqual({
       practise: false,
       corrections: "off",
-      difficulty: "right",
+      level: "b1",
+      newWords: 5,
       model: "haiku",
     });
     expect((await read(before.id)).settings.corrections).toBe("always");
+  });
+
+  it("have a level for each language", async () => {
+    const study = (languageId: number) =>
+      db.update(users).set({ studyLanguageId: languageId }).where(eq(users.id, userId)).run();
+    await call("PUT", "/settings", { level: "b1", newWords: 5 });
+    study(english);
+    expect((await start()).settings).toMatchObject({ level: "auto", newWords: 5 });
+    await call("PUT", "/settings", { level: "c1" });
+    study(dutch);
+    expect((await start()).settings.level).toBe("b1");
+  });
+
+  it("can be chosen when a chat is started", async () => {
+    await call("PUT", "/settings", { level: "b1", corrections: "off" });
+    const chat = await start({ settings: { level: "a2", newWords: 20, model: "?" } });
+    expect(chat.settings).toMatchObject({ level: "a2", newWords: 20, model: "sonnet", corrections: "off" });
+    // The defaults stay as they are
+    expect((await start()).settings.level).toBe("b1");
+  });
+
+  it("remind Claude of the level in each message", async () => {
+    const chat = await start();
+    // As it was saved before there were levels
+    db.run(sql`UPDATE chats SET settings = '{"difficulty":"hard","model":"opus"}'`);
+    expect((await read(chat.id)).settings).toMatchObject({ level: "auto", model: "opus" });
+    await call("PUT", `/${chat.id}`, { settings: { level: "a2", corrections: "off" } });
+    await send(chat.id, "Hoi");
+    await send(chat.id, "Goed");
+    for (const { text } of claude.requests) expect(text).toContain("CEFR level A2");
+    expect(claude.requests[0].context().instructions).toContain("CEFR level A2");
   });
 
   it("decide when messages are checked", async () => {
@@ -530,7 +586,9 @@ describe("lessons", () => {
 
 describe("the end of a chat", () => {
   it("sums up what was learned", async () => {
-    db.insert(words).values({ userId, languageId: dutch, term: "eerder", status: 1 }).run();
+    db.insert(words)
+      .values({ userId, languageId: dutch, term: "eerder", status: 1, createdAt: new Date(0) })
+      .run();
     const chat = await start({ kind: "words" });
     claude.auto = "Eerder was er een lief konijn.";
     claude.answers = [

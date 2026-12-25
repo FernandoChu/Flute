@@ -1,11 +1,12 @@
 /** Practising a language by chatting with Claude */
 
-export const DIFFICULTIES = ["easy", "right", "hard"] as const;
+/** `auto` follows how the user writes. The others are those of the CEFR. */
+export const LEVELS = ["auto", "a1", "a2", "b1", "b2", "c1", "c2"] as const;
 export const CORRECTION_MODES = ["off", "ask", "always"] as const;
 export const CHAT_MODELS = ["haiku", "sonnet", "opus"] as const;
 export const CHAT_KINDS = ["chat", "roleplay", "lesson", "words"] as const;
 
-export type Difficulty = (typeof DIFFICULTIES)[number];
+export type Level = (typeof LEVELS)[number];
 export type CorrectionMode = (typeof CORRECTION_MODES)[number];
 export type ChatModel = (typeof CHAT_MODELS)[number];
 export type ChatKind = (typeof CHAT_KINDS)[number];
@@ -14,16 +15,29 @@ export interface ChatSettings {
   /** Tell Claude which words the user is learning, to use them */
   practise: boolean;
   corrections: CorrectionMode;
-  difficulty: Difficulty;
+  level: Level;
+  /**
+   * How many of Claude's words may be new to the user, in percent. Null is what
+   * suits the level, and 100 is any number.
+   */
+  newWords: number | null;
   model: ChatModel;
 }
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   practise: false,
   corrections: "always",
-  difficulty: "right",
+  level: "auto",
+  newWords: null,
   model: "sonnet",
 };
+
+/**
+ * About 90% of the words should be familiar. Unlike in a book, the others are
+ * one click away from a translation. Higher levels need rarer words.
+ */
+export const suggestedNewWords = (level: Level): number =>
+  level === "b2" || level === "c1" || level === "c2" ? 15 : 10;
 
 /** The valid settings in `value`, and the others from `base` */
 export function readChatSettings(
@@ -36,7 +50,14 @@ export function readChatSettings(
   return {
     practise: typeof given.practise === "boolean" ? given.practise : base.practise,
     corrections: oneOf(CORRECTION_MODES, "corrections", base.corrections),
-    difficulty: oneOf(DIFFICULTIES, "difficulty", base.difficulty),
+    level: oneOf(LEVELS, "level", base.level),
+    newWords:
+      given.newWords === null ||
+      (Number.isInteger(given.newWords) &&
+        (given.newWords as number) >= 1 &&
+        (given.newWords as number) <= 100)
+        ? (given.newWords as number | null)
+        : base.newWords,
     model: oneOf(CHAT_MODELS, "model", base.model),
   };
 }
@@ -147,7 +168,9 @@ export interface PlanUsage {
 export interface ChatStatus {
   /** Whether this server and user have the chat */
   enabled: boolean;
+  /** Those of new chats, in the language that the user is studying */
   settings: ChatSettings;
+  language: { id: number; code: string; name: string } | null;
   usage: PlanUsage | null;
 }
 

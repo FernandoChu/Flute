@@ -18,6 +18,7 @@ import type {
   ChatError,
   ChatKind,
   ChatSettings,
+  Level,
   Correction,
   PractiseWord,
   TurnState,
@@ -58,7 +59,10 @@ export const users = sqliteTable("users", {
   ttsModel: text("tts_model"),
   ttsVoice: text("tts_voice"),
   /** For new chats. Null until they are changed. */
-  chatSettings: text("chat_settings", { mode: "json" }).$type<ChatSettings>(),
+  // Levels are by language id
+  chatSettings: text("chat_settings", { mode: "json" }).$type<
+    Partial<ChatSettings> & { levels?: Record<number, Level> }
+  >(),
   createdAt: createdAt(),
 });
 

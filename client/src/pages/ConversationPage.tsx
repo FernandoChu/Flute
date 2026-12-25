@@ -189,6 +189,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   const options = (
     <ChatOptions
       settings={chat.settings}
+      language={chat.language.name}
       onChange={changeSettings}
       words={chat.words}
       cameUp={cameUp}
