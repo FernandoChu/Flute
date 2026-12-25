@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiUpload } from "../lib/api";
 import { extractEpubTitle } from "../lib/epub-metadata";
+import { SUPPORTED_FILE_TYPES } from "shared";
+import FileBox from "./FileBox";
 import ModalOverlay from "./ModalOverlay";
 
 interface Language {
@@ -101,6 +103,17 @@ export default function CreateCollectionModal({
     onError: (err: Error) => setError(err.message),
   });
 
+  const chooseFile = async (f: File | null) => {
+    setFile(f);
+    if (!f || !/\.epub$/i.test(f.name) || title.trim()) return;
+    try {
+      const extracted = await extractEpubTitle(f);
+      if (extracted) setTitle((prev) => (prev.trim() ? prev : extracted));
+    } catch {
+      // The user can type a title
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -192,53 +205,13 @@ export default function CreateCollectionModal({
           </div>
 
           <div style={{ marginBottom: 18 }}>
-            <label style={labelStyle}>Import file (optional)</label>
-            <input
-              type="file"
-              accept=".txt,.epub,.srt"
-              onChange={async (e) => {
-                const f = e.target.files?.[0] ?? null;
-                setFile(f);
-                if (f && /\.epub$/i.test(f.name) && !title.trim()) {
-                  try {
-                    const extracted = await extractEpubTitle(f);
-                    if (extracted) {
-                      setTitle((prev) => (prev.trim() ? prev : extracted));
-                    }
-                  } catch {
-                    // fall through — user can type a title manually
-                  }
-                }
-              }}
-              className="sans"
-              style={{
-                width: "100%",
-                fontSize: 12,
-                color: "var(--ink-soft)",
-              }}
+            <FileBox
+              label="Import file (optional)"
+              types={SUPPORTED_FILE_TYPES}
+              hint=".epub, .txt or .srt. Chapters are made automatically."
+              file={file}
+              onChange={chooseFile}
             />
-            <p
-              className="mono"
-              style={{
-                fontSize: 10,
-                color: "var(--ink-faint)",
-                letterSpacing: "0.04em",
-                marginTop: 6,
-              }}
-            >
-              .txt, .epub, or .srt — chapters created automatically
-            </p>
-            {file && (
-              <p
-                style={{
-                  fontSize: 12,
-                  color: "var(--ink-soft)",
-                  marginTop: 4,
-                }}
-              >
-                {file.name} ({(file.size / 1024).toFixed(1)} KB)
-              </p>
-            )}
           </div>
 
           {error && (

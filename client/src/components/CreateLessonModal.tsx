@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiUpload } from "../lib/api";
+import { SUPPORTED_AUDIO_TYPES, SUPPORTED_FILE_TYPES } from "shared";
+import FileBox from "./FileBox";
 import ModalOverlay from "./ModalOverlay";
 
 type Mode = "paste" | "upload";
@@ -45,7 +47,7 @@ export default function CreateLessonModal({
           });
           createdLessonIdRef.current = res.data.id;
         } else {
-          if (!file) throw new Error("No file selected");
+          if (!file) throw new Error("Choose a file first.");
           const res = await apiUpload<{ data: { id: string }[] }>(
             `${path}/upload`,
             "file",
@@ -178,58 +180,24 @@ export default function CreateLessonModal({
             </>
           ) : (
             <div style={{ marginBottom: 14 }}>
-              <label style={labelStyle}>File (.txt, .epub, .srt)</label>
-              <input
-                type="file"
-                accept=".txt,.epub,.srt"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="sans"
-                style={{
-                  width: "100%",
-                  fontSize: 12,
-                  color: "var(--ink-soft)",
-                }}
-                required
+              <FileBox
+                label="File"
+                types={SUPPORTED_FILE_TYPES}
+                hint=".epub, .txt or .srt"
+                file={file}
+                onChange={setFile}
               />
-              {file && (
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: "var(--ink-soft)",
-                    marginTop: 4,
-                  }}
-                >
-                  {file.name} ({(file.size / 1024).toFixed(1)} KB)
-                </p>
-              )}
             </div>
           )}
 
           <div style={{ marginBottom: 18 }}>
-            <label style={labelStyle}>Audio (optional)</label>
-            <input
-              type="file"
-              accept=".mp3,.wav,.ogg,.m4a"
-              onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)}
-              className="sans"
-              style={{
-                width: "100%",
-                fontSize: 12,
-                color: "var(--ink-soft)",
-              }}
+            <FileBox
+              label="Audio (optional)"
+              types={SUPPORTED_AUDIO_TYPES}
+              hint={SUPPORTED_AUDIO_TYPES.join(", ")}
+              file={audioFile}
+              onChange={setAudioFile}
             />
-            {audioFile && (
-              <p
-                style={{
-                  fontSize: 12,
-                  color: "var(--ink-soft)",
-                  marginTop: 4,
-                }}
-              >
-                {audioFile.name} (
-                {(audioFile.size / (1024 * 1024)).toFixed(1)} MB)
-              </p>
-            )}
           </div>
 
           {error && (
