@@ -558,7 +558,7 @@ function TtsSection({
   return (
     <Row
       label="Text-to-Speech"
-      sub="Google Cloud TTS key. Generates lesson audio."
+      sub="Google Cloud TTS key. Generates chapter audio."
     >
       {ttsKeys && ttsKeys.length > 0 && (
         <div style={{ marginBottom: 12 }}>

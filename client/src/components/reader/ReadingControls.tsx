@@ -84,11 +84,11 @@ export default function ReadingControls({
               <button
                 ref={about.ref}
                 onClick={about.onToggle}
-                aria-label="About this lesson"
+                aria-label="About this chapter"
                 title={
                   explainKey
-                    ? `About this lesson (${explainKey.toUpperCase()} explains what you select)`
-                    : "About this lesson"
+                    ? `About this chapter (${explainKey.toUpperCase()} explains what you select)`
+                    : "About this chapter"
                 }
                 aria-expanded={about.open}
                 aria-controls={LESSON_PANEL_ID}
@@ -216,7 +216,7 @@ function AppearancePanel({
     >
       <ReadingAppearance className="sm:max-lg:grid-cols-2" />
       <div className="sans mt-3.5 flex items-center justify-between gap-3 border-t border-rule pt-3.5 text-[13px] text-ink-soft">
-        Translations in this lesson
+        Translations in this chapter
         <button
           onClick={onClearTranslations}
           disabled={!onClearTranslations}

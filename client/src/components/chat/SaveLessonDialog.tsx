@@ -66,7 +66,7 @@ export default function SaveLessonDialog({
 
   return (
     <Dialog
-      eyebrow="Save as lesson"
+      eyebrow="Save as chapter"
       title="Read it again."
       onClose={onClose}
       onSubmit={() => title.trim() && save.mutate()}

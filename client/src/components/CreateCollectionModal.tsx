@@ -226,7 +226,7 @@ export default function CreateCollectionModal({
                 marginTop: 6,
               }}
             >
-              .txt, .epub, or .srt — lessons created automatically
+              .txt, .epub, or .srt — chapters created automatically
             </p>
             {file && (
               <p

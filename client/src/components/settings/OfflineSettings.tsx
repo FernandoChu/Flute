@@ -34,9 +34,9 @@ export default function OfflineSettings() {
     <div className="flex flex-col gap-2 text-ink-soft">
       <p className="m-0 text-ink" role="status">
         {status.savedAt
-          ? `${count} ${count === 1 ? "lesson" : "lessons"} saved on this device, last updated ${formatTime(status.savedAt)}.`
+          ? `${count} ${count === 1 ? "chapter" : "chapters"} saved on this device, last updated ${formatTime(status.savedAt)}.`
           : status.updating
-            ? "Saving your lessons on this device…"
+            ? "Saving your chapters on this device…"
             : "Nothing is saved on this device yet."}
       </p>
       {offline && unsent > 0 && (
@@ -48,7 +48,7 @@ export default function OfflineSettings() {
       {isAppleTouch && !isInstalled && (
         <p className="m-0">
           Add Flute to the Home Screen, with the share button in Safari. Otherwise
-          the lessons are deleted after a week without use.
+          the chapters are deleted after a week without use.
         </p>
       )}
       <p className="m-0">Signing out removes them from this device.</p>

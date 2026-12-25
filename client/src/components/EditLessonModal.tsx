@@ -79,7 +79,7 @@ export default function EditLessonModal({
             marginBottom: 6,
           }}
         >
-          Edit lesson
+          Edit chapter
         </div>
         <h2
           className="display"

@@ -63,7 +63,7 @@ export default function CreateLessonModal({
           await apiUpload(`/lessons/${id}/audio`, "audio", audioFile);
         } catch (err) {
           throw new Error(
-            `The lesson was added, but its audio wasn't: ${(err as Error).message}`,
+            `The chapter was added, but its audio wasn't: ${(err as Error).message}`,
           );
         }
         queryClient.invalidateQueries({ queryKey: ["lessons", collectionId] });
@@ -104,7 +104,7 @@ export default function CreateLessonModal({
             marginBottom: 6,
           }}
         >
-          Add lesson
+          Add chapter
         </div>
         <h2
           className="display"

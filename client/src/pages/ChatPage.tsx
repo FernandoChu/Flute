@@ -20,7 +20,7 @@ import { copiedRecent, fetchOrCopy } from "../lib/offline/copy";
 const KINDS: Record<ChatKind, string> = {
   chat: "Chat",
   roleplay: "Role-play",
-  lesson: "Lesson",
+  lesson: "Chapter",
   words: "Words",
 };
 
@@ -140,7 +140,7 @@ export default function ChatPage() {
   });
 
   if (isOfflineError(error) && !chats)
-    return <OfflineNotice>Claude needs a connection. You can still read your lessons.</OfflineNotice>;
+    return <OfflineNotice>Claude needs a connection. You can still read your chapters.</OfflineNotice>;
 
   const options = (
     <>
@@ -184,7 +184,7 @@ export default function ChatPage() {
         <div className="mt-6 grid grid-cols-2 gap-3">
           {lesson && (
             <Starter
-              title="Your last lesson"
+              title="Your last chapter"
               onClick={() => start.mutate({ kind: "lesson", lessonId: lesson.id })}
               disabled={start.isPending}
             >

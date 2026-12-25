@@ -462,7 +462,7 @@ function LibraryCard({
           }}
         >
           <span>
-            {collection._count.lessons} lesson
+            {collection._count.lessons} chapter
             {collection._count.lessons !== 1 && "s"}
           </span>
           <span>·</span>
@@ -693,7 +693,7 @@ function CollectionDetail({
             }}
           >
             <span>
-              {collection._count.lessons} lesson
+              {collection._count.lessons} chapter
               {collection._count.lessons !== 1 && "s"}
             </span>
             <span>·</span>
@@ -733,12 +733,12 @@ function CollectionDetail({
               className="btn btn-primary sans max-md:flex-1"
               style={{ padding: "10px 18px" }}
             >
-              + Add lesson
+              + Add chapter
             </button>
           )}
           <Menu
             items={[
-              { label: "Add lesson…", onClick: onAddLesson },
+              { label: "Add chapter…", onClick: onAddLesson },
               {
                 label: "Rename",
                 onClick: () => setRenameCollectionOpen(true),
@@ -768,7 +768,7 @@ function CollectionDetail({
           marginBottom: 14,
         }}
       >
-        Lessons
+        Chapters
       </div>
 
       {isLoading ? (
@@ -783,7 +783,7 @@ function CollectionDetail({
             textTransform: "uppercase",
           }}
         >
-          Loading lessons…
+          Loading chapters…
         </div>
       ) : lessons.length === 0 ? (
         <div
@@ -805,10 +805,10 @@ function CollectionDetail({
               marginBottom: 14,
             }}
           >
-            No lessons yet
+            No chapters yet
           </p>
           <button onClick={onAddLesson} className="btn btn-primary sans">
-            + Add lesson
+            + Add chapter
           </button>
         </div>
       ) : (
@@ -965,10 +965,10 @@ function CollectionDetail({
                     },
                     "sep",
                     {
-                      label: "Delete lesson",
+                      label: "Delete chapter",
                       danger: true,
                       onClick: () => {
-                        if (confirm("Delete this lesson?"))
+                        if (confirm("Delete this chapter?"))
                           deleteLesson.mutate(l.id);
                       },
                     },
@@ -999,7 +999,7 @@ function CollectionDetail({
         }}
       >
         <button onClick={onAddLesson} className="btn sans">
-          + Add lesson
+          + Add chapter
         </button>
         <div
           className="mono"
@@ -1363,7 +1363,7 @@ export default function LibraryPage() {
   }
 
   if (isOfflineError(error) && !collections)
-    return <OfflineNotice>Your lessons aren't saved on this device yet.</OfflineNotice>;
+    return <OfflineNotice>Your chapters aren't saved on this device yet.</OfflineNotice>;
 
   const collectionList = collections?.data ?? [];
 
@@ -1525,7 +1525,7 @@ export function CollectionPage({ collectionId }: { collectionId: string }) {
   }
 
   if (isOfflineError(error) && !collections)
-    return <OfflineNotice>Your lessons aren't saved on this device yet.</OfflineNotice>;
+    return <OfflineNotice>Your chapters aren't saved on this device yet.</OfflineNotice>;
 
   const collection = collections?.data.find((c) => c.id === collectionId);
 
@@ -1564,7 +1564,7 @@ export function CollectionPage({ collectionId }: { collectionId: string }) {
         onDeleteCollection={() => {
           if (
             confirm(
-              "Delete this collection and all its lessons? This cannot be undone.",
+              "Delete this collection and all its chapters? This cannot be undone.",
             )
           ) {
             deleteCollection.mutate();

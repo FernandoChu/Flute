@@ -78,7 +78,7 @@ export default function Recap({
       )}
       <div className="mt-5 flex flex-wrap gap-2">
         <button onClick={onSaveLesson} className="btn">
-          Save as lesson
+          Save as chapter
         </button>
         <Link href="/chat" className="btn btn-primary no-underline">
           New chat

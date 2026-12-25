@@ -608,10 +608,10 @@ export default function ReaderPage({
           }}
         >
           {isLoading
-            ? "Loading lesson…"
+            ? "Loading chapter…"
             : isOfflineError(lessonError)
-              ? "You're offline, and this lesson isn't saved on this device yet"
-              : "Lesson not found"}
+              ? "You're offline, and this chapter isn't saved on this device yet"
+              : "Chapter not found"}
         </div>
         <TabBar />
       </>
@@ -631,7 +631,9 @@ export default function ReaderPage({
   const readingMinutes = Math.max(1, Math.round(wordCount / 180));
 
   const slim = currentPage > 0;
-  const lessonNumber = `Lesson ${lessons.findIndex((l) => l.id === lessonId) + 1} of ${lessons.length}`;
+  // Without "Chapter": the book's own numbers are often different, because
+  // things like the title page are counted here
+  const lessonNumber = `${lessons.findIndex((l) => l.id === lessonId) + 1} of ${lessons.length}`;
 
   // Turning a page marks words as known without a message, as it happens often
   const undoItems: MenuItem[] = [];
@@ -657,11 +659,11 @@ export default function ReaderPage({
   }`;
   const menu = (
     <Menu
-      label="Lesson menu"
+      label="Chapter menu"
       onClose={dismissUndone}
       items={[
         ...undoItems,
-        { label: "Edit lesson", onClick: () => setShowEditModal(true) },
+        { label: "Edit chapter", onClick: () => setShowEditModal(true) },
         {
           label: generateTts.isPending
             ? "Generating audio…"
@@ -947,7 +949,7 @@ export default function ReaderPage({
                 className="btn btn-primary sans"
                 style={{ textDecoration: "none" }}
               >
-                Next lesson →
+                Next chapter →
               </Link>
             ) : (
               <button

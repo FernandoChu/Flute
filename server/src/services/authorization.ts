@@ -28,7 +28,7 @@ export function assertOwnership(
         .innerJoin(collections, eq(collections.id, lessons.collectionId))
         .where(eq(lessons.id, resourceId))
         .get();
-      if (!owner) throw new NotFoundError("Lesson not found");
+      if (!owner) throw new NotFoundError("Chapter not found");
       if (owner.userId !== userId) throw new ForbiddenError();
       break;
     }

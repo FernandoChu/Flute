@@ -169,7 +169,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
 
   if (!chat || !turns) {
     if (isOfflineError(error))
-      return <OfflineNotice>Claude needs a connection. You can still read your lessons.</OfflineNotice>;
+      return <OfflineNotice>Claude needs a connection. You can still read your chapters.</OfflineNotice>;
     return (
       <div className="mono px-12 py-20 text-center text-[12px] uppercase tracking-[0.12em] text-ink-faint">
         {error ? "Chat not found" : "Loading chat…"}
@@ -241,7 +241,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
                   { label: "Rename", onClick: () => setShowRename(true) },
                   "sep",
                   {
-                    label: "Save as lesson…",
+                    label: "Save as chapter…",
                     disabled: !canSave,
                     onClick: () => setShowSave(true),
                   },
@@ -362,7 +362,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
           )}
           <div className="mt-[18px] flex flex-col gap-2 border-t border-rule pt-3.5">
             <button onClick={() => setShowSave(true)} disabled={!canSave} className="btn">
-              Save as lesson
+              Save as chapter
             </button>
             <button
               onClick={() => finish.mutate()}

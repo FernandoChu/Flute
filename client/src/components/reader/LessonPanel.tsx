@@ -195,11 +195,11 @@ export default function LessonPanel({
   return (
     <SidePanel
       id={LESSON_PANEL_ID}
-      label="About this lesson"
+      label="About this chapter"
       title={
         <div className="min-w-0">
           <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
-            About this lesson
+            About this chapter
           </h2>
           <div className="sans mt-0.5 truncate text-[13px] text-ink-soft">{title}</div>
         </div>
@@ -251,7 +251,7 @@ export default function LessonPanel({
           {(failed || (loaded && threads.length === 0)) && (
             <p className="m-0 border-t border-rule pt-3 text-ink-faint">
               {!failed
-                ? "No explanations yet for this lesson."
+                ? "No explanations yet for this chapter."
                 : offline
                   ? "Your explanations are there again when you're online."
                   : "Couldn't load your explanations."}

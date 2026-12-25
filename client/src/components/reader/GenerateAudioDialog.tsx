@@ -15,8 +15,8 @@ export default function GenerateAudioDialog({
           Generate audio?
         </div>
         <p className="mb-4 mt-0 text-[13px] leading-[1.5] text-ink-soft">
-          This will use your TTS API to generate audio for the entire lesson
-          text. Depending on the length of the lesson and your provider, this
+          This will use your TTS API to generate audio for the entire chapter
+          text. Depending on the length of the chapter and your provider, this
           can be expensive.
         </p>
         <div className="flex justify-end gap-2">

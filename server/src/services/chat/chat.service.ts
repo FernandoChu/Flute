@@ -166,7 +166,7 @@ export function setDefaults(
 const TITLES: Record<ChatKind, string> = {
   chat: "New chat",
   roleplay: "Role-play",
-  lesson: "About a lesson",
+  lesson: "About a chapter",
   words: "Words to practise",
 };
 
@@ -197,7 +197,7 @@ export function createChat(
     let nativeLanguageId = user.nativeLanguageId;
     let lessonTitle: string | undefined;
     if (kind === "lesson") {
-      if (!lessonId) throw new AppError("Choose a lesson", 400);
+      if (!lessonId) throw new AppError("Choose a chapter", 400);
       assertOwnership(user.id, "lesson", lessonId);
       const lesson = db
         .select({

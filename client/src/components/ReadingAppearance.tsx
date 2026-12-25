@@ -70,7 +70,7 @@ export function ReadingAppearanceTitle() {
         Reading appearance
       </h2>
       <div className="sans mt-0.5 text-[13px] text-ink-soft">
-        Applies to all lessons
+        Applies to all chapters
       </div>
     </div>
   );

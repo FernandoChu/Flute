@@ -30,6 +30,8 @@ bun run user <username>  # Create a user, or change their password
 
 ## Architecture
 
+**Names**: what the app calls a chapter is a `lesson` in the code, the API and the database. Texts that the user sees say "chapter".
+
 **Monorepo** with Bun workspaces: `shared`, `server`, `client`. Bun is the runtime, package manager and test runner (`bun:test`). It runs TypeScript directly, so only the client is built.
 
 ### shared/

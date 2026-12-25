@@ -13,7 +13,7 @@ The recommended installation method is to run it using [docker](https://docs.doc
 - Rename `.env.example` into `.env`, change the `ENCRYPTION_KEY` if wanted.
 - `cd` into the folder, install and run with `docker compose build --no-cache && docker compose up -d`.
 - Create your account with `docker compose exec app bun run user <username>`. The same command changes the password of an existing account. Then log in at http://localhost:3001.
-- To read offline on a phone or tablet, serve Flute from an `https` address and add it to the home screen. Your lessons are then kept on the device, and what you do offline is sent later. Settings → Offline shows what is saved.
+- To read offline on a phone or tablet, serve Flute from an `https` address and add it to the home screen. Your books are then kept on the device, and what you do offline is sent later. Settings → Offline shows what is saved.
 - Create an account in DeepL and get an [api key](https://www.deepl.com/en/your-account/keys). Put it in the settings in Flute.
 - Create an account in Google Console, and then make a project. Get an [api key](https://console.cloud.google.com/apis/credentials) for `Cloud Text-to-Speech API`. Put it in the settings in Flute, and choose your preferred model and voice. I suggest the Chirp HD model for accuracy/price (roughly 15-20 hours of audio in the free tier).
   - WARNING: Unlike DeepL, Google Cloud can consume more tokens beyond the ones in the free tier and will charge you for this. Also, not all models have a free tier.
@@ -69,7 +69,7 @@ Create your account with `sudo flute-user <username>`. The database and audio ar
 
 ### Chatting with Claude
 
-You can practise in a chat with Claude: about your lessons, with the words you are learning, or in a role-play. Words in the answers can be selected as in a lesson, and your mistakes are corrected. While reading, Claude can explain what you select (press E), and you can ask more about it there. That is saved with the lesson. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
+You can practise in a chat with Claude: about what you read, with the words you are learning, or in a role-play. Words in the answers can be selected as in a book, and your mistakes are corrected. While reading, Claude can explain what you select (press E), and you can ask more about it there. That is saved with the chapter. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
 
 On NixOS:
 
@@ -88,13 +88,13 @@ On NixOS:
 
 Without NixOS, install [Claude Code](https://code.claude.com) and see `.env.example`. The Docker image doesn't have it, so chatting is off there.
 
-What you write, your pictures, and the lesson you talk about are sent to Anthropic. With "Practise my words" on, so are the words you're learning.
+What you write, your pictures, and the chapter you talk about are sent to Anthropic. With "Practise my words" on, so are the words you're learning.
 
 ### On your phone
 
 Open Flute in the browser of your phone and choose "Add to Home screen" (Chrome: in the menu; Safari: under Share). It then opens full screen, like an app. On Android this needs HTTPS.
 
-With HTTPS you can also read without a connection. Your lessons and words are kept on the phone, and what you change is sent when Flute can be reached again. Translating new words, chatting and explanations still need a connection. Settings → Offline shows what is saved.
+With HTTPS you can also read without a connection. Your books and words are kept on the phone, and what you change is sent when Flute can be reached again. Translating new words, chatting and explanations still need a connection. Settings → Offline shows what is saved.
 
 - Tap a word to translate it. The bar at the bottom sets its status, reads it out and translates its sentence.
 - Hold a word and drag to translate a phrase. Hold a word without dragging to open its details.
@@ -117,7 +117,7 @@ The import only reads the old database, which stays in the `pgdata` volume until
 
 1. Get an `epub` version of the book you want to read in the language you want to learn. 
    - You can use the [translate-book](https://github.com/FernandoChu/translate-book) skill to translate a source epub to your target language, further specifying difficulty level.
-   - The TOC of the epub splits the import into "lessons", so ensure it is correct.
+   - The TOC of the epub splits the import into chapters, so ensure it is correct.
 2. Import the epub in the app (Library > New collection > Import file).
 3. Read, and select words/sentences to translate them if needed.
 4. Mark the status of the word by hovering over it and pressing numbers 1-5 (or by right clicking). Mark the words with a 1 that you wish to review later.
