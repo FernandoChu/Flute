@@ -1,6 +1,7 @@
-import { useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { Link } from "wouter";
-import type { Chat, ChatTurn } from "shared";
+import { mapWordsToSentences, type Chat, type ChatTurn } from "shared";
+import { findNewWords, unmarkKnown, type MarkedWords } from "../../hooks/useWordStatuses";
 import { apiFetch } from "../../lib/api";
 import PlayIcon from "../reader/PlayIcon";
 import TokenizedText from "../reader/TokenizedText";
@@ -12,7 +13,7 @@ import { formatReset } from "./PlanUsage";
 const TOKENS_PER_TEXT = 10_000;
 
 const small =
-  "sans tap inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] text-ink-faint hover:text-ink disabled:cursor-default disabled:opacity-60";
+  "sans tap inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] text-ink-faint hover:text-ink aria-expanded:text-ink disabled:cursor-default disabled:opacity-60";
 
 const checkClass =
   "sans tap inline-flex h-5 cursor-pointer items-center rounded-full border-0 bg-paper-sunk px-2 py-0 align-middle text-[12px] leading-none text-ink-soft hover:text-ink disabled:cursor-default disabled:opacity-60";
@@ -26,6 +27,7 @@ export default function Turn({
   index,
   textStyle,
   textProps,
+  markKnown,
   onPlay,
   onEdit,
   onRetry,
@@ -37,6 +39,8 @@ export default function Turn({
   /** The font of the reader */
   textStyle: CSSProperties;
   textProps: TextProps;
+  /** Missing until the saved words are loaded */
+  markKnown?: (words: ReturnType<typeof findNewWords>) => MarkedWords | null;
   onPlay: (text: string) => void;
   onEdit: (id: string, edit: (turn: ChatTurn) => ChatTurn) => void;
   onRetry: (turn: ChatTurn) => void;
@@ -46,6 +50,8 @@ export default function Turn({
   const [translation, setTranslation] = useState<string | null>(null);
   const [showSimpler, setShowSimpler] = useState(false);
   const [waitingFor, setWaitingFor] = useState<"translation" | "simpler" | "check" | null>(null);
+  /** What was last marked as known here, to undo it */
+  const [marked, setMarked] = useState<MarkedWords | null>(null);
   const running = turn.state === "running";
   const url = `/chats/${chat.id}/turns/${turn.id}`;
 
@@ -92,6 +98,16 @@ export default function Turn({
       );
       onEdit(turn.id, (t) => ({ ...t, correction: data }));
     });
+
+  // Only of what is shown
+  const sentences = useMemo(
+    () =>
+      mapWordsToSentences(
+        running ? "" : [turn.reply, showSimpler && turn.simpler].filter(Boolean).join("\n"),
+      ),
+    [running, turn.reply, turn.simpler, showSimpler],
+  );
+  const newWords = markKnown ? findNewWords(sentences, textProps.getWord) : [];
 
   const readable = (text: string, offset: number): ReactNode => (
     <div data-text-block className="reader-text" style={textStyle}>
@@ -153,7 +169,7 @@ export default function Turn({
             readable(turn.reply, index * 2 * TOKENS_PER_TEXT)
           )}
           {!running && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 max-sm:gap-x-4">
               <button onClick={() => onPlay(turn.reply)} className={small}>
                 <PlayIcon /> Listen
               </button>
@@ -163,11 +179,7 @@ export default function Turn({
                 aria-expanded={translation !== null}
                 className={small}
               >
-                {waitingFor === "translation"
-                  ? "Translating…"
-                  : translation !== null
-                    ? "Hide translation"
-                    : "Translate"}
+                {waitingFor === "translation" ? "Translating…" : "Translate"}
               </button>
               <button
                 onClick={simplify}
@@ -175,12 +187,33 @@ export default function Turn({
                 aria-expanded={showSimpler}
                 className={small}
               >
-                {waitingFor === "simpler"
-                  ? "Making it simpler…"
-                  : showSimpler
-                    ? "Hide simpler version"
-                    : "Say it more simply"}
+                {waitingFor === "simpler" ? "Simplifying…" : "Simplify"}
               </button>
+              {markKnown && newWords.length > 0 ? (
+                <button
+                  onClick={() => setMarked(markKnown(newWords))}
+                  title="Mark the new words of this message as known"
+                  className={small}
+                >
+                  Mark {newWords.length} known
+                </button>
+              ) : (
+                marked && (
+                  <span className="sans text-[12px] text-ink-faint">
+                    {marked.created.length + marked.updated.length} known ·{" "}
+                    <button
+                      onClick={() => {
+                        unmarkKnown(marked);
+                        setMarked(null);
+                      }}
+                      aria-label="Undo marking words as known"
+                      className={small}
+                    >
+                      Undo
+                    </button>
+                  </span>
+                )
+              )}
               {turn.state === "stopped" && (
                 <span className="sans text-[12px] text-ink-faint">Stopped</span>
               )}

@@ -88,6 +88,16 @@ export interface MarkedWords {
 export const unmarkKnown = (marked: MarkedWords): number =>
   changeWords({ type: "unmark-known", ...marked });
 
+/** The words of a text that are still New, for `markKnown` */
+export const findNewWords = (
+  /** From `mapWordsToSentences` */
+  sentences: Map<string, string>,
+  getWord: (term: string) => Word | undefined,
+) =>
+  [...sentences]
+    .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
+    .map(([term, contextSentence]) => ({ term, contextSentence }));
+
 export type WordChanges = Partial<WordFields>;
 
 export function useWordStatuses(languageId: number | null) {

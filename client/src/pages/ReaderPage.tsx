@@ -14,7 +14,6 @@ import {
   tokenize,
   extractSentence,
   mapWordsToSentences,
-  WordStatus,
 } from "shared";
 import { apiFetch, isOfflineError } from "../lib/api";
 import { makeChange } from "../lib/offline/changes";
@@ -48,6 +47,7 @@ import {
   undoLastMarked,
   useLastMarked,
 } from "../hooks/useLastMarked";
+import { findNewWords } from "../hooks/useWordStatuses";
 import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useChatStatus } from "../hooks/useChatStatus";
 import { useExplanations, type Thread } from "../hooks/useExplanations";
@@ -570,10 +570,7 @@ export default function ReaderPage({
 
   // Finishing a page marks its remaining new words as known
   const handleDone = useCallback(() => {
-    const words = [...mapWordsToSentences(page.text)]
-      .filter(([term]) => (getWord(term)?.status ?? WordStatus.New) === WordStatus.New)
-      .map(([term, contextSentence]) => ({ term, contextSentence }));
-    const marked = markKnown(words);
+    const marked = markKnown(findNewWords(mapWordsToSentences(page.text), getWord));
     if (marked) rememberMarked(marked);
   }, [page.text, getWord, markKnown]);
 

@@ -484,6 +484,8 @@ export function useInteractiveText({
     popups,
     getWord,
     markKnown,
+    /** Until this is true, words can look new that aren't */
+    wordsLoaded,
     /** Read a text out loud */
     play: playTtsText,
     /** The selected word or phrase, and its first word */

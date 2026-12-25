@@ -283,6 +283,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
               index={i}
               textStyle={textStyle}
               textProps={words.textProps}
+              markKnown={words.wordsLoaded ? words.markKnown : undefined}
               onPlay={words.play}
               onEdit={editTurn}
               onRetry={retry}
