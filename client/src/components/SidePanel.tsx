@@ -6,6 +6,7 @@ export const hasRoom = () => matchMedia("(width >= 64rem)").matches;
 
 /** Below the top bar. On screens without room for that, at the bottom. */
 export default function SidePanel({
+  id,
   label,
   title,
   openerRef,
@@ -13,6 +14,8 @@ export default function SidePanel({
   docked = false,
   children,
 }: {
+  /** For `aria-controls` of buttons that open and close it, if there are several */
+  id?: string;
   label: string;
   title: ReactNode;
   /** The button that opened it, which also closes it */
@@ -38,9 +41,11 @@ export default function SidePanel({
     // cancels the press. The opener closes the panel itself.
     let pressedOutside = false;
     const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
+      const target = e.target as Element;
       pressedOutside =
-        !panelRef.current?.contains(target) && !opener?.contains(target);
+        !panelRef.current?.contains(target) &&
+        !opener?.contains(target) &&
+        !(id && target.closest(`[aria-controls="${id}"]`));
     };
     const onPointerUp = (e: PointerEvent) => {
       if (!pressedOutside || (docked && hasRoom())) return;
@@ -69,11 +74,12 @@ export default function SidePanel({
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openerRef, docked]);
+  }, [id, openerRef, docked]);
 
   return createPortal(
     <div
       ref={panelRef}
+      id={id}
       role="dialog"
       aria-label={label}
       tabIndex={-1}

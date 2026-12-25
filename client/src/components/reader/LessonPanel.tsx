@@ -32,6 +32,8 @@ function QuestionField({
   );
 }
 
+export const LESSON_PANEL_ID = "lesson-panel";
+
 const quietButton =
   "tap cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink-soft hover:text-ink";
 
@@ -192,6 +194,7 @@ export default function LessonPanel({
 
   return (
     <SidePanel
+      id={LESSON_PANEL_ID}
       label="About this lesson"
       title={
         <div className="min-w-0">

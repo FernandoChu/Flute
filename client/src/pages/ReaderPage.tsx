@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useState,
   useCallback,
   useRef,
@@ -132,7 +133,7 @@ function PageProgressBar({
   }
 
   return (
-    <div className={`mt-[26px] ${currentPage > 0 ? "max-sm:mt-1.5" : ""}`}>
+    <div className={`mt-[26px] ${currentPage > 0 ? "max-sm:mt-1" : "max-sm:mt-4"}`}>
       <div
         style={{
           display: "flex",
@@ -141,25 +142,26 @@ function PageProgressBar({
           marginBottom: 8,
         }}
       >
-        <div
-          className="mono"
-          style={{
-            fontSize: 10,
-            letterSpacing: "0.14em",
-            color: "var(--ink-faint)",
-            textTransform: "uppercase",
-          }}
-        >
+        <label className="mono tap relative text-[10px] uppercase tracking-[0.14em] text-ink-faint has-focus-visible:outline-2 has-focus-visible:outline-accent max-sm:font-[family-name:var(--font-sans)]! max-sm:text-[13px] max-sm:normal-case max-sm:tracking-normal max-sm:text-ink-soft">
           Page {currentPage + 1} of {totalPages}
-        </div>
-        <div
-          className="mono"
-          style={{
-            fontSize: 10,
-            color: "var(--ink-faint)",
-            letterSpacing: "0.08em",
-          }}
-        >
+          {/* The lines below are too thin for a finger */}
+          <span className="sm:hidden">
+            <span style={{ marginLeft: 6, opacity: 0.6 }}>▾</span>
+            <select
+              value={currentPage}
+              onChange={(e) => onGoToPage(Number(e.target.value))}
+              aria-label="Go to page"
+              className="absolute -inset-x-1.5 -inset-y-3 z-10 cursor-pointer opacity-0"
+            >
+              {Array.from({ length: totalPages }, (_, i) => (
+                <option key={i} value={i}>
+                  Page {i + 1}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+        <div className="mono text-[10px] tracking-[0.08em] text-ink-faint max-sm:font-[family-name:var(--font-sans)]! max-sm:text-[13px] max-sm:tracking-normal max-sm:text-ink-soft">
           {Math.floor(lessonFraction * 100)}% through
         </div>
       </div>
@@ -207,110 +209,90 @@ function PageProgressBar({
   );
 }
 
+/** A button that opens the list of lessons in the book */
 function LessonSelector({
   lessons,
   currentLessonId,
+  className,
+  children,
 }: {
   lessons: SiblingLesson[];
   currentLessonId: string;
+  className: string;
+  children: ReactNode;
 }) {
   const [, navigate] = useLocation();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const currentIndex = lessons.findIndex((l) => l.id === currentLessonId);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const handleClick = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     document.addEventListener("pointerdown", handleClick);
-    return () => document.removeEventListener("pointerdown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
+  // Start at this lesson, with the ones around it in view
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const current = list?.querySelector<HTMLElement>("[aria-current]");
+    if (list && current)
+      list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
+  }, [open]);
+
+  if (lessons.length < 2) return <span className={className}>{children}</span>;
   return (
-    <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
+    <div ref={ref} className="relative inline-block min-w-0 max-w-full">
       <button
-        onClick={() => {
-          if (lessons.length > 1) setOpen((v) => !v);
-        }}
-        className="mono tap"
-        style={{
-          fontSize: 10,
-          letterSpacing: "0.14em",
-          color: "var(--ink-faint)",
-          textTransform: "uppercase",
-          background: "transparent",
-          border: 0,
-          cursor: lessons.length > 1 ? "pointer" : "default",
-          padding: 0,
-        }}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`cursor-pointer border-0 bg-transparent p-0 text-left ${className}`}
       >
-        Lesson {currentIndex + 1} of {lessons.length}
-        {lessons.length > 1 && (
-          <span style={{ marginLeft: 6, opacity: 0.6 }}>▾</span>
-        )}
+        {children}
       </button>
       {open && (
         <div
-          className="nice-scroll absolute left-0 top-full max-sm:fixed max-sm:inset-x-4 max-sm:top-auto"
-          style={{
-            marginTop: 6,
-            minWidth: 280,
-            maxHeight: 320,
-            overflowY: "auto",
-            background: "var(--paper-deep)",
-            border: "1px solid var(--rule)",
-            borderRadius: 8,
-            boxShadow: "var(--shadow-md)",
-            zIndex: 50,
-            padding: 4,
-          }}
+          ref={listRef}
+          className="nice-scroll absolute left-0 top-full z-50 mt-1.5 max-h-80 min-w-[280px] overflow-y-auto overscroll-contain rounded-lg border border-rule bg-paper-deep p-1 normal-case tracking-normal shadow-[var(--shadow-md)] max-sm:fixed max-sm:inset-x-4 max-sm:top-auto max-sm:max-h-[60dvh]"
         >
-          {lessons.map((lesson, i) => (
-            <button
-              key={lesson.id}
-              onClick={() => {
-                setOpen(false);
-                if (lesson.id !== currentLessonId)
-                  navigate(`/reader/${lesson.id}?fresh=1`);
-              }}
-              className="sans"
-              style={{
-                display: "block",
-                width: "100%",
-                textAlign: "left",
-                padding: "8px 12px",
-                fontSize: 13,
-                background:
-                  lesson.id === currentLessonId ? "var(--paper-sunk)" : "transparent",
-                color:
-                  lesson.id === currentLessonId ? "var(--ink)" : "var(--ink-soft)",
-                fontWeight: lesson.id === currentLessonId ? 600 : 400,
-                border: 0,
-                borderRadius: 4,
-                cursor: "pointer",
-              }}
-            >
-              <span
-                className="mono"
-                style={{
-                  color: "var(--ink-faint)",
-                  marginRight: 8,
-                  fontSize: 11,
+          {lessons.map((lesson, i) => {
+            const current = lesson.id === currentLessonId;
+            return (
+              <button
+                key={lesson.id}
+                aria-current={current || undefined}
+                onClick={() => {
+                  setOpen(false);
+                  if (!current) navigate(`/reader/${lesson.id}?fresh=1`);
                 }}
+                className={`sans block w-full cursor-pointer rounded border-0 px-3 py-2 text-left text-[13px] max-sm:py-3 max-sm:text-[15px] ${
+                  current
+                    ? "bg-paper-sunk font-semibold text-ink"
+                    : "bg-transparent text-ink-soft"
+                }`}
               >
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              {lesson.title}
-            </button>
-          ))}
+                <span className="mono mr-2 text-[11px] text-ink-faint">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                {lesson.title}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
-
 
 function useGenerateTts(lessonId: string, onError: (err: unknown) => void) {
   const queryClient = useQueryClient();
@@ -649,6 +631,7 @@ export default function ReaderPage({
   const readingMinutes = Math.max(1, Math.round(wordCount / 180));
 
   const slim = currentPage > 0;
+  const lessonNumber = `Lesson ${lessons.findIndex((l) => l.id === lessonId) + 1} of ${lessons.length}`;
 
   // Turning a page marks words as known without a message, as it happens often
   const undoItems: MenuItem[] = [];
@@ -669,6 +652,28 @@ export default function ReaderPage({
     });
   }
   if (undoItems.length > 0) undoItems.push("sep");
+  const length = `${wordCount.toLocaleString()} words · ~${readingMinutes} min${
+    generateTts.isPending ? " · generating audio…" : ""
+  }`;
+  const menu = (
+    <Menu
+      label="Lesson menu"
+      onClose={dismissUndone}
+      items={[
+        ...undoItems,
+        { label: "Edit lesson", onClick: () => setShowEditModal(true) },
+        {
+          label: generateTts.isPending
+            ? "Generating audio…"
+            : lessonData.audioUrl
+              ? "Regenerate audio…"
+              : "Generate audio…",
+          disabled: generateTts.isPending,
+          onClick: () => setShowAudioDialog(true),
+        },
+      ]}
+    />
+  );
 
   return (
     <div
@@ -741,85 +746,84 @@ export default function ReaderPage({
             margin: "0 auto",
           }}
         >
-          <div
-            className={`mono mb-2.5 flex flex-wrap items-center gap-2.5 ${slim ? "max-sm:hidden" : ""}`}
-            style={{
-              fontSize: 10,
-              letterSpacing: "0.14em",
-              color: "var(--ink-faint)",
-              textTransform: "uppercase",
-            }}
-          >
-            <Link
-              href="/"
-              className="tap"
-              style={{ color: "var(--ink-faint)", textDecoration: "none" }}
-            >
-              Library
-            </Link>
-            <span>·</span>
-            <Link
-              href={`/collection/${lessonData.collection.id}`}
-              className="tap"
-              style={{ color: "var(--ink-faint)", textDecoration: "none" }}
-            >
-              {lessonData.collection.title}
-            </Link>
-            <span>·</span>
-            <LessonSelector
-              lessons={lessons}
-              currentLessonId={lessonId}
-            />
+          {/* On phones, the title opens the list of lessons. After the first
+              page, only that is left. */}
+          <div className="sm:hidden">
+            {!slim && (
+              <div className="flex items-center gap-2">
+                <Link
+                  href={`/collection/${lessonData.collection.id}`}
+                  className="sans flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-[14px] text-ink-soft no-underline"
+                >
+                  <span aria-hidden>‹</span>
+                  <span className="truncate">{lessonData.collection.title}</span>
+                </Link>
+                {menu}
+              </div>
+            )}
+            <div className="flex items-center gap-3">
+              <h1 className="m-0 flex min-w-0 flex-1">
+                <LessonSelector
+                  lessons={lessons}
+                  currentLessonId={lessonId}
+                  className={`display flex min-h-11 max-w-full items-center gap-2 font-medium tracking-[-0.02em]! text-ink ${
+                    slim ? "text-[17px]" : "text-[32px] leading-[1.15]"
+                  }`}
+                >
+                  <span className={`min-w-0 ${slim ? "truncate" : ""}`}>{lessonData.title}</span>
+                  {lessons.length > 1 && (
+                    <svg
+                      width={slim ? 16 : 20}
+                      height={slim ? 16 : 20}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0 text-ink-soft"
+                      aria-hidden
+                    >
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  )}
+                </LessonSelector>
+              </h1>
+              {slim && menu}
+            </div>
+            {(!slim || generateTts.isPending) && (
+              <div className="sans mt-1 text-[13px] text-ink-soft">
+                {lessonNumber} · {length}
+              </div>
+            )}
           </div>
 
-          <div
-            className={`flex items-start gap-3 ${slim ? "max-sm:items-center" : ""}`}
-          >
-            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[18px] gap-y-1.5">
-              <h1
-                className={`display page-title-small ${slim ? "max-sm:max-w-full max-sm:truncate max-sm:text-[17px]!" : ""}`}
-                style={{
-                  margin: 0,
-                  fontWeight: 500,
-                  letterSpacing: "-0.02em",
-                  color: "var(--ink)",
-                }}
+          <div className="max-sm:hidden">
+            <div className="mono mb-2.5 flex flex-wrap items-center gap-2.5 text-[10px] uppercase tracking-[0.14em] text-ink-faint">
+              <Link
+                href={`/collection/${lessonData.collection.id}`}
+                className="tap text-ink-faint no-underline"
               >
-                {lessonData.title}
-              </h1>
-              <div
-                className={`mono ${slim && !generateTts.isPending ? "max-sm:hidden" : ""}`}
-                style={{
-                  fontSize: 11,
-                  color: "var(--ink-faint)",
-                  letterSpacing: "0.06em",
-                }}
+                {lessonData.collection.title}
+              </Link>
+              <span>·</span>
+              <LessonSelector
+                lessons={lessons}
+                currentLessonId={lessonId}
+                className="mono tap text-[10px] uppercase tracking-[0.14em] text-ink-faint"
               >
-                {wordCount.toLocaleString()} words · ~{readingMinutes} min
-                {generateTts.isPending && " · generating audio…"}
-              </div>
+                {lessonNumber}
+                {lessons.length > 1 && <span className="ml-1.5 opacity-60">▾</span>}
+              </LessonSelector>
             </div>
-            <div className="mt-1 max-sm:mt-0">
-              <Menu
-                label="Lesson menu"
-                onClose={dismissUndone}
-                items={[
-                  ...undoItems,
-                  ...(canChat
-                    ? [{ label: "About this lesson", onClick: () => openAbout(true) }]
-                    : []),
-                  { label: "Edit lesson", onClick: () => setShowEditModal(true) },
-                  {
-                    label: generateTts.isPending
-                      ? "Generating audio…"
-                      : lessonData.audioUrl
-                        ? "Regenerate audio…"
-                        : "Generate audio…",
-                    disabled: generateTts.isPending,
-                    onClick: () => setShowAudioDialog(true),
-                  },
-                ]}
-              />
+            <div className="flex items-start gap-3">
+              <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[18px] gap-y-1.5">
+                <h1 className="display page-title-small m-0 font-medium tracking-[-0.02em]! text-ink">
+                  {lessonData.title}
+                </h1>
+                <div className="mono text-[11px] tracking-[0.06em] text-ink-faint">{length}</div>
+              </div>
+              <div className="mt-1">{menu}</div>
             </div>
           </div>
 

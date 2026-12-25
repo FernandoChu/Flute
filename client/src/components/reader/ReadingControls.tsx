@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import ReadingAppearance, { ReadingAppearanceTitle } from "../ReadingAppearance";
 import SidePanel from "../SidePanel";
+import { LESSON_PANEL_ID } from "./LessonPanel";
 import { CHAT_ICON } from "../NavBar";
 import { useShortcut } from "../../hooks/useKeybindings";
 
@@ -17,7 +18,7 @@ interface Props {
   onClearTranslations?: () => void;
   appearanceOpen: boolean;
   onAppearanceOpenChange: (open: boolean) => void;
-  /** Opens the panel about the lesson. On phones, the lesson's menu does. */
+  /** Opens the panel about the lesson */
   about?: { open: boolean; onToggle: () => void; ref: Ref<HTMLButtonElement> };
 }
 
@@ -90,6 +91,7 @@ export default function ReadingControls({
                     : "About this lesson"
                 }
                 aria-expanded={about.open}
+                aria-controls={LESSON_PANEL_ID}
                 className={`${topButton} ${about.open ? "bg-paper-sunk" : "bg-transparent"}`}
               >
                 <Icon d={CHAT_ICON} />
@@ -128,27 +130,39 @@ export default function ReadingControls({
             <Icon d="M19 12H5M11 6l-6 6 6 6" />
             Library
           </Link>
-          <label
-            className={`${barItem} has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent`}
-          >
-            <span className="text-[15px] font-semibold leading-[22px] text-ink">
-              {currentPage + 1} / {totalPages}
-            </span>
-            Page
-            <select
-              value={currentPage}
-              onChange={(e) => onGoToPage(Number(e.target.value))}
-              disabled={totalPages < 2}
-              aria-label="Go to page"
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          {about ? (
+            <button
+              onClick={about.onToggle}
+              aria-expanded={about.open}
+              aria-controls={LESSON_PANEL_ID}
+              className={`${barItem} ${about.open ? "font-semibold text-accent!" : ""}`}
             >
-              {Array.from({ length: totalPages }, (_, i) => (
-                <option key={i} value={i}>
-                  Page {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Icon d={CHAT_ICON} />
+              Explanations
+            </button>
+          ) : (
+            <label
+              className={`${barItem} has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent`}
+            >
+              <span className="text-[15px] font-semibold leading-[22px] text-ink">
+                {currentPage + 1} / {totalPages}
+              </span>
+              Page
+              <select
+                value={currentPage}
+                onChange={(e) => onGoToPage(Number(e.target.value))}
+                disabled={totalPages < 2}
+                aria-label="Go to page"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              >
+                {Array.from({ length: totalPages }, (_, i) => (
+                  <option key={i} value={i}>
+                    Page {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             onClick={onToggleTranslations}
             aria-label={eyeLabel}
