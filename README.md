@@ -67,6 +67,29 @@ services.caddy.virtualHosts."flute.example.com".extraConfig = ''
 ```
 Create your account with `sudo flute-user <username>`. The database and audio are in `/var/lib/flute`; stop the service before copying them. The other options are described in `nix/module.nix`.
 
+### Chatting with Claude
+
+You can practise in a chat with Claude: about your lessons, with the words you are learning, or in a role-play. Words in the answers can be selected as in a lesson, and your mistakes are corrected. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
+
+On NixOS:
+
+1. Run `claude setup-token` on any computer and keep the token in a secret file. It's valid for a year.
+2. Turn it on:
+   ```nix
+   services.flute.chat = {
+     enable = true;
+     username = "alice"; # your account in Flute
+     tokenFile = config.sops.secrets.claude-token.path;
+   };
+
+   # Claude Code isn't free software
+   nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
+   ```
+
+Without NixOS, install [Claude Code](https://code.claude.com) and see `.env.example`. The Docker image doesn't have it, so chatting is off there.
+
+What you write, your pictures, and the lesson you talk about are sent to Anthropic. With "Practise my words" on, so are the words you're learning.
+
 ### On your phone
 
 Open Flute in the browser of your phone and choose "Add to Home screen" (Chrome: in the menu; Safari: under Share). It then opens full screen, like an app. On Android this needs HTTPS. Reading still needs a connection to your server.

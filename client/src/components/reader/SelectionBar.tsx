@@ -17,6 +17,8 @@ interface SelectionBarProps {
   onTranslateSentence?: () => void;
   /** For phrases only */
   onRemove?: () => void;
+  /** Ask Claude about it */
+  onExplain?: () => void;
 }
 
 const roundButton =
@@ -35,6 +37,7 @@ export default function SelectionBar({
   onDetails,
   onTranslateSentence,
   onRemove,
+  onExplain,
 }: SelectionBarProps) {
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -100,6 +103,11 @@ export default function SelectionBar({
           {onDetails && (
             <button onClick={onDetails} className={wideButton}>
               Details
+            </button>
+          )}
+          {onExplain && (
+            <button onClick={onExplain} className={wideButton}>
+              Explain
             </button>
           )}
           {onRemove && (

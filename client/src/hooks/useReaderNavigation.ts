@@ -2,6 +2,7 @@ import { useRef, useCallback, useEffect } from "react";
 import { normalizeWord, WordStatus } from "shared";
 import type { Word } from "shared";
 import { useKeybindings, matchKeybinding } from "./useKeybindings";
+import { getTextBlock } from "./useTextSelection";
 
 interface Options {
   popup: { term: string; element: HTMLElement } | null;
@@ -46,7 +47,7 @@ function isParagraphBoundary(el: HTMLElement): boolean {
 }
 
 function extractSentence(container: HTMLElement, anchorIdx: number): string {
-  const allEls = getTokenElements(container);
+  const allEls = getTokenElements(getTextBlock(container, anchorIdx));
   const pos = allEls.findIndex((el) => Number(el.dataset.tokenIdx) === anchorIdx);
   if (pos < 0) return "";
 
@@ -72,7 +73,7 @@ function extractSentence(container: HTMLElement, anchorIdx: number): string {
 }
 
 function extractParagraph(container: HTMLElement, anchorIdx: number): string {
-  const allEls = getTokenElements(container);
+  const allEls = getTokenElements(getTextBlock(container, anchorIdx));
   const pos = allEls.findIndex((el) => Number(el.dataset.tokenIdx) === anchorIdx);
   if (pos < 0) return "";
 
@@ -120,7 +121,11 @@ export function getSentenceWords(
 function getSentenceStarts(container: HTMLElement): HTMLElement[] {
   const starts: HTMLElement[] = [];
   let atStart = true;
+  let block: Element | null = null;
   for (const el of getTokenElements(container)) {
+    const itsBlock = el.closest("[data-text-block]");
+    if (itsBlock !== block) atStart = true;
+    block = itsBlock;
     if (el.hasAttribute("data-word-token")) {
       if (atStart) starts.push(el);
       atStart = false;

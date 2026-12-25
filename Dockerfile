@@ -24,7 +24,9 @@ COPY package.json bun.lock ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
-RUN bun install --frozen-lockfile --production --filter server --filter shared
+# Without the copy of Claude Code (300 MB), which is only for chatting
+RUN bun install --frozen-lockfile --production --filter server --filter shared \
+  && rm -rf node_modules/@anthropic-ai/claude-agent-sdk-* ~/.bun/install/cache
 
 COPY shared/ shared/
 COPY server/src/ server/src/

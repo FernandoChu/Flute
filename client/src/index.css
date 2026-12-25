@@ -491,8 +491,8 @@ select {
 .toasts {
   bottom: calc(var(--bottom-bar) + 16px);
 }
-/* Don't cover the buttons for the selected word */
-body:has(.selection-bar) .toasts {
+/* Don't cover the buttons for the selected word, or what's being written */
+body:has(.selection-bar, .chat-composer) .toasts {
   bottom: auto;
   top: calc(16px + env(safe-area-inset-top));
 }
@@ -530,6 +530,10 @@ body:has(.selection-bar) .toasts {
 @media (width < 40rem) {
   :root {
     --bottom-bar: calc(56px + env(safe-area-inset-bottom));
+  }
+  /* A chat has no tabs */
+  body:has(.chat-composer) {
+    --bottom-bar: 0px;
   }
   /* Leave the room above the keyboard to the page */
   body:has(:is(input:not([type="checkbox"], [type="range"]), textarea):focus)

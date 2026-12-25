@@ -1,7 +1,9 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useRef, type Ref, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import ReadingAppearance, { ReadingAppearanceTitle } from "../ReadingAppearance";
+import SidePanel from "../SidePanel";
+import { CHAT_ICON } from "../NavBar";
 
 interface Props {
   toolsSlot: HTMLElement | null;
@@ -14,6 +16,8 @@ interface Props {
   onClearTranslations?: () => void;
   appearanceOpen: boolean;
   onAppearanceOpenChange: (open: boolean) => void;
+  /** Opens the panel about the lesson. On phones, the lesson's menu does. */
+  about?: { open: boolean; onToggle: () => void; ref: Ref<HTMLButtonElement> };
 }
 
 const EYE =
@@ -57,6 +61,7 @@ export default function ReadingControls({
   onClearTranslations,
   appearanceOpen,
   onAppearanceOpenChange,
+  about,
 }: Props) {
   const openerRef = useRef<HTMLButtonElement>(null);
   const eyeLabel = translationsShown ? "Hide translations" : "Show translations";
@@ -72,6 +77,18 @@ export default function ReadingControls({
       {toolsSlot &&
         createPortal(
           <div className="flex items-center gap-1">
+            {about && (
+              <button
+                ref={about.ref}
+                onClick={about.onToggle}
+                aria-label="About this lesson"
+                title="About this lesson"
+                aria-expanded={about.open}
+                className={`${topButton} ${about.open ? "bg-paper-sunk" : "bg-transparent"}`}
+              >
+                <Icon d={CHAT_ICON} />
+              </button>
+            )}
             <button
               onClick={onToggleTranslations}
               aria-label={eyeLabel}
@@ -161,7 +178,6 @@ export default function ReadingControls({
   );
 }
 
-/** Below the top bar. On screens without room for that, at the bottom. */
 function AppearancePanel({
   openerRef,
   onClose,
@@ -171,79 +187,24 @@ function AppearancePanel({
   onClose: () => void;
   onClearTranslations?: () => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    const opener = openerRef.current;
-    panelRef.current?.focus({ preventScroll: true });
-
-    // Close with a press next to the panel, but not by scrolling the text: that
-    // cancels the press. The opener closes the panel itself.
-    let pressedOutside = false;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node;
-      pressedOutside =
-        !panelRef.current?.contains(target) && !opener?.contains(target);
-    };
-    const onPointerUp = () => {
-      if (pressedOutside) onCloseRef.current();
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      onCloseRef.current();
-      opener?.focus();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("pointerup", onPointerUp);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("pointerup", onPointerUp);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [openerRef]);
-
-  return createPortal(
-    <div
-      ref={panelRef}
-      role="dialog"
-      aria-label="Reading appearance"
-      tabIndex={-1}
-      className={
-        "nice-scroll fixed z-[60] overflow-y-auto overscroll-contain border-rule bg-paper-deep shadow-[var(--shadow-lg)] outline-none " +
-        "max-lg:inset-x-0 max-lg:bottom-[var(--bottom-bar)] max-lg:max-h-[52dvh] max-lg:rounded-t-[14px] max-lg:border-t " +
-        "lg:right-[max(32px,calc(50%-668px))] lg:top-[calc(66px+env(safe-area-inset-top))] lg:max-h-[calc(100dvh-82px)] lg:w-[304px] lg:rounded-xl lg:border"
-      }
+  return (
+    <SidePanel
+      label="Reading appearance"
+      title={<ReadingAppearanceTitle />}
+      openerRef={openerRef}
+      onClose={onClose}
     >
-      <div className="mx-auto max-w-[680px] p-[18px] max-sm:px-5">
-        <div className="mb-3.5 flex items-start justify-between">
-          <ReadingAppearanceTitle />
-          <button
-            onClick={() => {
-              onClose();
-              openerRef.current?.focus();
-            }}
-            aria-label="Close"
-            className="-mr-2.5 -mt-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0 text-[22px] leading-none text-ink-soft lg:hidden"
-          >
-            ×
-          </button>
-        </div>
-        <ReadingAppearance className="sm:max-lg:grid-cols-2" />
-        <div className="sans mt-3.5 flex items-center justify-between gap-3 border-t border-rule pt-3.5 text-[13px] text-ink-soft">
-          Translations in this lesson
-          <button
-            onClick={onClearTranslations}
-            disabled={!onClearTranslations}
-            className="btn"
-          >
-            Clear all
-          </button>
-        </div>
+      <ReadingAppearance className="sm:max-lg:grid-cols-2" />
+      <div className="sans mt-3.5 flex items-center justify-between gap-3 border-t border-rule pt-3.5 text-[13px] text-ink-soft">
+        Translations in this lesson
+        <button
+          onClick={onClearTranslations}
+          disabled={!onClearTranslations}
+          className="btn"
+        >
+          Clear all
+        </button>
       </div>
-    </div>,
-    document.body,
+    </SidePanel>
   );
 }

@@ -7,6 +7,8 @@ import ReaderPage from "./pages/ReaderPage";
 import SettingsPage from "./pages/SettingsPage";
 import VocabularyPage from "./pages/VocabularyPage";
 import ReviewPage from "./pages/ReviewPage";
+import ChatPage from "./pages/ChatPage";
+import ConversationPage from "./pages/ConversationPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
@@ -23,6 +25,8 @@ const THEME_COLORS: Record<Theme, string> = {
 
 /** What to load again after being offline. Not a review that is going on. */
 const RELOADED = [
+  "chats",
+  "chat-status",
   "collections",
   "collection-lesson-comps",
   "dictionaries",
@@ -39,6 +43,7 @@ export default function App() {
   const { settings } = useReaderSettings();
   const [readingTools, setReadingTools] = useState<HTMLElement | null>(null);
   const [isReading] = useRoute("/reader/:lessonId");
+  const [isChatting] = useRoute("/chat/:chatId");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
@@ -69,8 +74,8 @@ export default function App() {
       style={{ background: "var(--paper)", color: "var(--ink)" }}
     >
       {isLoggedIn && <NavBar readingToolsRef={setReadingTools} />}
-      {/* The reader has a bar of its own */}
-      {isLoggedIn && !isReading && <TabBar />}
+      {/* The reader has a bar of its own, and a chat its field to write in */}
+      {isLoggedIn && !isReading && !isChatting && <TabBar />}
       <Switch>
         <Route path="/login" component={LoginPage} />
         <Route path="/">
@@ -87,6 +92,18 @@ export default function App() {
           <ProtectedRoute>
             <ReviewPage />
           </ProtectedRoute>
+        </Route>
+        <Route path="/chat">
+          <ProtectedRoute>
+            <ChatPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/chat/:chatId">
+          {(params) => (
+            <ProtectedRoute>
+              <ConversationPage key={params.chatId} chatId={params.chatId} />
+            </ProtectedRoute>
+          )}
         </Route>
         <Route path="/settings">
           <ProtectedRoute>

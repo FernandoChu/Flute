@@ -9,6 +9,19 @@
       services.flute = {
         enable = true;
         encryptionKeyFile = "/etc/flute-key";
+        chat = {
+          enable = true;
+          username = "tess";
+          tokenFile = "/etc/claude-token";
+          # The test can't reach the real one
+          claudePackage = pkgs.writeShellScriptBin "claude" ''
+            exec ${pkgs.python3}/bin/python3 ${./fake-claude.py}
+          '';
+        };
+      };
+      environment.etc."claude-token" = {
+        text = "test-token";
+        mode = "0400";
       };
       environment.etc."flute-key" = {
         text = "test-key";
@@ -72,7 +85,35 @@
         machine.wait_for_open_port(3001, "127.0.0.1")
         assert "Boek" in machine.succeed(f"{curl} {api}/collections")
 
+    with subtest("Claude answers in a chat, through the proxy"):
+        languages = json.dumps({"nativeLanguageId": 1, "studyLanguageId": dutch})
+        machine.succeed(f"{curl} -X PUT --json '{languages}' {api}/settings/languages")
+        chat = post("/chats", {"kind": "chat"})["id"]
+        body = json.dumps({"id": "7c0e2a4e-6f8e-4a53-9d0c-0d6e0c1f2a3b", "text": "Hoi!"})
+        events = machine.succeed(f"{curl} --no-buffer --json '{body}' {api}/chats/{chat}/turns")
+        assert events.count('"type":"delta"') == 4, events
+        assert "Hoi uit de test!" in machine.succeed(f"{curl} {api}/chats/{chat}")
+
+        # What's written arrives right away
+        body = json.dumps({"id": "7c0e2a4e-6f8e-4a53-9d0c-0d6e0c1f2a3c", "text": "wait"})
+        machine.succeed(
+            f"{curl} --no-buffer --json '{body}' {api}/chats/{chat}/turns > /tmp/turn 2>&1 &"
+        )
+        machine.wait_until_succeeds("grep test! /tmp/turn", timeout=30)
+        machine.fail("grep done /tmp/turn")
+        machine.succeed("touch /var/lib/flute/claude/continue")
+        machine.wait_until_succeeds("grep done /tmp/turn", timeout=30)
+
+        # Its process stays for the next message, but not without Flute
+        machine.succeed("pgrep -f fake-claude.py")
+        machine.succeed("systemctl stop flute")
+        machine.fail("pgrep -f fake-claude.py")
+        machine.succeed("systemctl start flute")
+        machine.wait_for_open_port(3001, "127.0.0.1")
+
     with subtest("secrets stay secret"):
+        machine.fail("grep -r test-token /var/lib/flute")
+        machine.fail("tr '\\0' '\\n' < /proc/$(systemctl show -P MainPID flute)/environ | grep test-token")
         machine.fail("grep -r my-secret-key /var/lib/flute")
         machine.fail("tr '\\0' '\\n' < /proc/$(systemctl show -P MainPID flute)/environ | grep test-key")
         machine.fail("su -s /bin/sh nobody -c 'ls /var/lib/flute'")

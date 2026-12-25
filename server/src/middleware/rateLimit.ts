@@ -12,11 +12,12 @@ type Buckets = Map<string, BucketEntry>;
 
 const translationBuckets: Buckets = new Map();
 const ttsBuckets: Buckets = new Map();
+const chatBuckets: Buckets = new Map();
 
 // Clean up stale entries every 5 minutes
 setInterval(() => {
   const now = Date.now();
-  for (const buckets of [translationBuckets, ttsBuckets]) {
+  for (const buckets of [translationBuckets, ttsBuckets, chatBuckets]) {
     for (const [key, entry] of buckets) {
       if (now > entry.resetAt) buckets.delete(key);
     }
@@ -31,6 +32,11 @@ export function rateLimit(req: Request, res: Response, next: NextFunction) {
 /** Limits text-to-speech requests, counted apart from translations. */
 export function ttsRateLimit(req: Request, res: Response, next: NextFunction) {
   limitRequests(ttsBuckets, req, res, next);
+}
+
+/** Limits what is asked of Claude. */
+export function chatRateLimit(req: Request, res: Response, next: NextFunction) {
+  limitRequests(chatBuckets, req, res, next);
 }
 
 function limitRequests(

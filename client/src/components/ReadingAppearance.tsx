@@ -4,8 +4,7 @@ import {
   type ReaderSettings,
 } from "../hooks/useReaderSettings";
 import { isTouch } from "../lib/touch";
-
-type Options<T> = { value: T; label: string }[];
+import Choice, { type Options } from "./Choice";
 
 const THEMES: Options<ReaderSettings["theme"]> = [
   { value: "paper", label: "Paper" },
@@ -31,46 +30,6 @@ const ALIGNMENTS: Options<ReaderSettings["textAlign"]> = [
   { value: "left", label: "Left" },
   { value: "justify", label: "Justify" },
 ];
-
-function Choice<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  large,
-  className = "",
-}: {
-  label: string;
-  options: Options<T>;
-  value: T;
-  onChange: (value: T) => void;
-  large: boolean;
-  className?: string;
-}) {
-  return (
-    <div role="group" aria-label={label} className={className}>
-      <div className="mb-1.5">{label}</div>
-      <div className="flex gap-0.5 rounded-[7px] bg-paper-sunk p-[3px]">
-        {options.map((o) => (
-          <button
-            key={o.value}
-            onClick={() => onChange(o.value)}
-            aria-pressed={value === o.value}
-            className={`flex-1 cursor-pointer rounded-[5px] border-0 p-0 text-[13px] ${
-              large ? "h-10" : "h-[30px]"
-            } ${
-              value === o.value
-                ? "bg-paper font-semibold text-ink shadow-[var(--shadow-sm)]"
-                : "bg-transparent text-ink-soft"
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function Slider({
   label,

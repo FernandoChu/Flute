@@ -52,6 +52,18 @@ function getTokenElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+/**
+ * The text that a token is in, for containers with several of them, or else the
+ * whole container. A selection can't go beyond it.
+ */
+export function getTextBlock(container: HTMLElement, tokenIdx: number): HTMLElement {
+  return (
+    container
+      .querySelector(`[data-token-idx="${tokenIdx}"]`)
+      ?.closest<HTMLElement>("[data-text-block]") ?? container
+  );
+}
+
 function tokenIdxOf(target: Element | null): number | null {
   const el = target?.closest<HTMLElement>("[data-token-idx]");
   if (!el) return null;
@@ -96,7 +108,7 @@ export function useTextSelection(
   function applyHighlight(container: HTMLElement, startIdx: number, endIdx: number) {
     const lo = Math.min(startIdx, endIdx);
     const hi = Math.max(startIdx, endIdx);
-    const tokens = getTokenElements(container);
+    const tokens = getTokenElements(getTextBlock(container, startIdx));
 
     // Extend past hi to include trailing sentence-ending punctuation tokens.
     // Non-word tokens may contain punctuation + space (e.g. ". "), so check

@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "../hooks/useAuth";
+import { useChatStatus } from "../hooks/useChatStatus";
 import { useDueCount } from "../hooks/useDueCount";
 import { useIsOffline } from "../lib/offline/connection";
 import Menu from "./Menu";
@@ -63,6 +64,10 @@ function FluteMark({ size = 26 }: { size?: number }) {
   );
 }
 
+/** A speech bubble */
+export const CHAT_ICON =
+  "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 4v-4h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z";
+
 const NAV = [
   {
     key: "library",
@@ -75,6 +80,12 @@ const NAV = [
     label: "Vocabulary",
     href: "/vocabulary",
     icon: "M4 6h16M4 12h16M4 18h10",
+  },
+  {
+    key: "chat",
+    label: "Chat",
+    href: "/chat",
+    icon: CHAT_ICON,
   },
   {
     key: "review",
@@ -100,6 +111,12 @@ function isActivePath(pathname: string, href: string, key: string): boolean {
   return pathname.startsWith(href);
 }
 
+/** Only some accounts can chat */
+function useNav() {
+  const { enabled } = useChatStatus();
+  return enabled ? NAV : NAV.filter((n) => n.key !== "chat");
+}
+
 const dueLabel = (due: number) =>
   `Review, ${due} ${due === 1 ? "card" : "cards"} due`;
 const shortCount = (count: number) => (count > 99 ? "99+" : count);
@@ -107,10 +124,11 @@ const shortCount = (count: number) => (count > 99 ? "99+" : count);
 /** Navigation for phones, at the bottom of the screen */
 export function TabBar() {
   const [location] = useLocation();
+  const nav = useNav();
   const dueCount = useDueCount();
   return (
     <nav className="tab-bar fixed inset-x-0 bottom-0 z-40 flex h-[var(--bottom-bar)] border-t border-rule bg-paper-deep pb-[env(safe-area-inset-bottom)] sm:hidden">
-      {NAV.map((n) => {
+      {nav.map((n) => {
         const active = isActivePath(location, n.href, n.key);
         const due = n.key === "review" ? dueCount : 0;
         return (
@@ -158,6 +176,7 @@ export default function NavBar({
   const { username, logout } = useAuth();
   const { toast } = useToast();
   const [location, navigate] = useLocation();
+  const nav = useNav();
   const dueCount = useDueCount();
   const offline = useIsOffline();
 
@@ -175,7 +194,7 @@ export default function NavBar({
         </button>
 
         <nav className="ml-3 flex gap-1">
-          {NAV.map((n) => {
+          {nav.map((n) => {
             const active = isActivePath(location, n.href, n.key);
             const due = n.key === "review" ? dueCount : 0;
             return (

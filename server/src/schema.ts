@@ -14,6 +14,14 @@ import {
   text,
   unique,
 } from "drizzle-orm/sqlite-core";
+import type {
+  ChatError,
+  ChatKind,
+  ChatSettings,
+  Correction,
+  PractiseWord,
+  TurnState,
+} from "shared";
 
 /**
  * A date, stored as text like 2026-01-31T12:00:00.000+00:00. SQLite compares
@@ -49,6 +57,8 @@ export const users = sqliteTable("users", {
   studyLanguageId: integer("study_language_id").references(() => languages.id, SET_NULL),
   ttsModel: text("tts_model"),
   ttsVoice: text("tts_voice"),
+  /** For new chats. Null until they are changed. */
+  chatSettings: text("chat_settings", { mode: "json" }).$type<ChatSettings>(),
   createdAt: createdAt(),
 });
 
@@ -239,5 +249,59 @@ export const translationCache = sqliteTable(
       t.term,
       t.provider,
     ),
+  ],
+);
+
+/** Conversations with Claude */
+export const chats = sqliteTable(
+  "chats",
+  {
+    id: uuid(),
+    userId: userId(),
+    /** The languages that the user had when it started */
+    languageId: languageId(),
+    nativeLanguageId: integer("native_language_id")
+      .notNull()
+      .references(() => languages.id, RESTRICT),
+    title: text("title").notNull(),
+    kind: text("kind").$type<ChatKind>().notNull(),
+    /** What a role-play is about */
+    scenario: text("scenario"),
+    lessonId: text("lesson_id").references(() => lessons.id, SET_NULL),
+    settings: text("settings", { mode: "json" }).$type<ChatSettings>().notNull(),
+    /** The words to practise. Chosen once, so that they stay the same. */
+    words: text("words", { mode: "json" }).$type<PractiseWord[]>(),
+    finishedAt: timestamp("finished_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("chats_user_id_updated_at_idx").on(t.userId, t.updatedAt)],
+);
+
+/** A message from the user, and Claude's reply */
+export const chatTurns = sqliteTable(
+  "chat_turns",
+  {
+    chatId: text("chat_id")
+      .notNull()
+      .references(() => chats.id, CASCADE),
+    /** Chosen by the browser, so that sending a message twice adds it once */
+    id: text("id").notNull(),
+    position: integer("position").notNull(),
+    /** Empty when Claude starts the conversation */
+    text: text("text").notNull(),
+    /** The file name of a picture */
+    image: text("image"),
+    reply: text("reply").notNull().default(""),
+    correction: text("correction", { mode: "json" }).$type<Correction>(),
+    /** The reply in easier words */
+    simpler: text("simpler"),
+    state: text("state").$type<TurnState>().notNull(),
+    error: text("error", { mode: "json" }).$type<ChatError>(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.chatId, t.id] }),
+    unique("chat_turns_chat_id_position_key").on(t.chatId, t.position),
   ],
 );

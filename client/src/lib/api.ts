@@ -28,7 +28,7 @@ export function setServerChangeListener(listener: () => void) {
 /** A proxy gives these when it can't reach Flute */
 const UNREACHABLE = [502, 503, 504];
 
-const LIBRARY_CHANGES = /^\/(collections|lessons|words|settings\/dictionaries|tts\/generate)\b/;
+const LIBRARY_CHANGES = /^\/(collections|lessons|words|settings\/dictionaries|tts\/generate|chats\/[^/]+\/lesson$)\b/;
 
 /** True when a monthly character limit blocked the request. */
 export function isUsageLimitError(err: unknown): err is ApiError {
@@ -50,7 +50,10 @@ export async function apiRequest(
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers }).catch(
-    () => null,
+    (err) => {
+      if (options.signal?.aborted) throw err;
+      return null;
+    },
   );
   if (!res || UNREACHABLE.includes(res.status)) {
     setOffline(true);

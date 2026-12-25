@@ -50,12 +50,44 @@ in
       '';
     };
 
+    chat = {
+      enable = lib.mkEnableOption ''
+        chatting with Claude, paid with a Claude plan (Pro or Max) instead of an
+        API key. This runs Claude Code, which isn't free software, so
+        `nixpkgs.config` has to allow the package `claude-code`'';
+
+      username = lib.mkOption {
+        type = lib.types.str;
+        example = "alice";
+        description = "The only Flute account that can chat. It should belong to the owner of the plan.";
+      };
+
+      tokenFile = lib.mkOption {
+        # A string, for the same reason as the encryption key
+        type = lib.types.str;
+        example = "/run/secrets/claude";
+        description = ''
+          File with the token that `claude setup-token` prints. Only root needs to
+          be able to read it. It's valid for a year.
+        '';
+      };
+
+      claudePackage = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.claude-code;
+        defaultText = lib.literalExpression "pkgs.claude-code";
+        description = "The Claude Code package to use.";
+      };
+    };
+
     memoryMax = lib.mkOption {
       type = lib.types.str;
       default = "1G";
       description = ''
         Memory limit. Flute is restarted when it needs more. It normally uses
         about 100 MB, but importing a large book can take 500 MB for a moment.
+        Chatting needs 150 MB for each question that Claude is answering, up to
+        450 MB.
       '';
     };
 
@@ -96,11 +128,20 @@ in
         ENCRYPTION_KEY_FILE = "%d/encryption-key";
         BUN_RUNTIME_TRANSPILER_CACHE_PATH = "0";
       }
+      // lib.optionalAttrs cfg.chat.enable {
+        CHAT_USERNAME = cfg.chat.username;
+        CHAT_DIR = "${cfg.dataDir}/claude";
+        CLAUDE_PATH = lib.getExe cfg.chat.claudePackage;
+        CLAUDE_TOKEN_FILE = "%d/claude-token";
+      }
       // cfg.environment;
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
-        LoadCredential = "encryption-key:${cfg.encryptionKeyFile}";
+        LoadCredential = [
+          "encryption-key:${cfg.encryptionKeyFile}"
+        ]
+        ++ lib.optional cfg.chat.enable "claude-token:${cfg.chat.tokenFile}";
         User = "flute";
         Group = "flute";
         WorkingDirectory = cfg.dataDir;

@@ -9,6 +9,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
 import {
+  CHAT_LIMITS,
   tokenize,
   extractSentence,
   mapWordsToSentences,
@@ -17,28 +18,16 @@ import {
 import { apiFetch, isOfflineError } from "../lib/api";
 import { makeChange } from "../lib/offline/changes";
 import {
-  copiedDictionaries,
   copiedLesson,
   copiedProgress,
   fetchOrCopy,
 } from "../lib/offline/copy";
 import { useToast } from "../components/Toast";
-import {
-  useWordStatuses,
-  type WordChanges,
-} from "../hooks/useWordStatuses";
-import { useTextSelection } from "../hooks/useTextSelection";
-import {
-  getSentenceWords,
-  useReaderNavigation,
-} from "../hooks/useReaderNavigation";
-import { isTouch, useIsTouch } from "../lib/touch";
 import TokenizedText from "../components/reader/TokenizedText";
-import WordPopup from "../components/reader/WordPopup";
-import SelectionBar from "../components/reader/SelectionBar";
-import SelectionBubble from "../components/reader/SelectionBubble";
+import { useInteractiveText } from "../components/reader/InteractiveText";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
+import LessonPanel, { useExplanations } from "../components/reader/LessonPanel";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
 import Menu, { type MenuItem } from "../components/Menu";
 import { TabBar } from "../components/NavBar";
@@ -59,7 +48,7 @@ import {
   useLastMarked,
 } from "../hooks/useLastMarked";
 import { useReadingPosition } from "../hooks/useReadingPosition";
-import { useSpeech } from "../hooks/useSpeech";
+import { useChatStatus } from "../hooks/useChatStatus";
 
 interface SiblingLesson {
   id: string;
@@ -319,9 +308,6 @@ function useGenerateTts(lessonId: string, onError: (err: unknown) => void) {
   });
 }
 
-/** Shown above a word or phrase while its translation loads */
-const PENDING = "\u2026";
-
 export default function ReaderPage({
   lessonId,
   toolsSlot,
@@ -330,23 +316,12 @@ export default function ReaderPage({
   /** The place for reading controls in the bar at the top */
   toolsSlot: HTMLElement | null;
 }) {
-  const [popup, setPopup] = useState<{
-    term: string;
-    element: HTMLElement;
-  } | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAudioDialog, setShowAudioDialog] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
-  const [wordPopupTarget, setWordPopupTarget] = useState<{
-    term: string;
-    element: HTMLElement;
-  } | null>(null);
-  // The last phrase that was selected
-  const [phraseTarget, setPhraseTarget] = useState<{
-    phrase: string;
-    anchorIdx: number;
-  } | null>(null);
-  const showBar = useIsTouch();
+  const [showAbout, setShowAbout] = useState(false);
+  const aboutButtonRef = useRef<HTMLButtonElement>(null);
+  const { enabled: canChat } = useChatStatus();
   const textContainerRef = useRef<HTMLDivElement>(null);
 
   const [, navigate] = useLocation();
@@ -362,13 +337,6 @@ export default function ReaderPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [persistedTranslations, setPersistedTranslations] = useState<
-    Map<number, string>
-  >(new Map());
-  const [showTranslations, setShowTranslations] = useState(true);
-  const [phraseGroups, setPhraseGroups] = useState<Map<number, number[]>>(
-    new Map(),
-  );
   const { settings: readerSettings } = useReaderSettings();
   const { toast } = useToast();
   const showError = useCallback(
@@ -467,151 +435,66 @@ export default function ReaderPage({
 
   const languageId = lesson?.data.collection.sourceLanguageId ?? null;
 
-  const { data: dictionaryData } = useQuery({
-    queryKey: ["dictionaries"],
-    queryFn: () =>
-      fetchOrCopy<{ languageId: number; label: string; urlTemplate: string }[]>(
-        "/settings/dictionaries",
-        copiedDictionaries,
-      ),
+  const positionRef = useRef(position);
+  positionRef.current = position;
+  const { explanations, explain } = useExplanations(
+    lessonId,
+    useCallback(() => positionRef.current, []),
+  );
+
+  const findSentence = useCallback(
+    (term: string) => extractSentence(page.text, term),
+    [page.text],
+  );
+  // Turning pages needs what this returns
+  const turnPage = useRef({ previous: () => {}, next: () => {} });
+  const text = useInteractiveText({
+    containerRef: textContainerRef,
+    languageId,
+    sourceLang: lesson?.data.collection.sourceLanguage?.code,
+    targetLang: lesson?.data.collection.targetLanguage?.code,
+    findSentence,
+    onPrevPage: useCallback(() => turnPage.current.previous(), []),
+    onNextPage: useCallback(() => turnPage.current.next(), []),
+    onExplain: canChat ? (text) => explainSelected(text) : undefined,
   });
-  const dictionaryLinks = useMemo(
-    () =>
-      dictionaryData?.data.filter((d) => d.languageId === languageId) ?? [],
-    [dictionaryData, languageId],
-  );
-  const {
-    getWord,
-    updateWord,
-    markKnown,
-    version: wordVersion,
-    loaded: wordsLoaded,
-  } = useWordStatuses(languageId);
+  const { getWord, markKnown, closeSelection, clearTranslations } = text;
 
-  // Save changes to a word, along with the sentence it was first seen in
-  const saveWord = useCallback(
-    (term: string, data: WordChanges) => {
-      const needsSentence = wordsLoaded && !getWord(term)?.contextSentence;
-      updateWord(term, {
-        ...data,
-        contextSentence: needsSentence
-          ? (extractSentence(page.text, term) ?? undefined)
-          : undefined,
-      });
-    },
-    [getWord, updateWord, wordsLoaded, page.text],
-  );
+  // The two panels are in the same place
+  const openAbout = (open: boolean) => {
+    setShowAbout(open);
+    if (open) setShowAppearance(false);
+  };
+  // Only on touchscreens. Elsewhere, the panel has a button for it.
+  const explainSelected = (selected: string) => {
+    closeSelection();
+    openAbout(true);
+    explain(selected.slice(0, CHAT_LIMITS.selection));
+  };
 
-  const handleSetStatus = useCallback(
-    (term: string, status: number) => {
-      saveWord(term, { status });
-    },
-    [saveWord],
-  );
-
-  const handleSetPopup = useCallback(
-    (p: { term: string; element: HTMLElement } | null) => {
-      setPopup(p);
-      setWordPopupTarget(null);
-    },
-    [],
-  );
-
-  const {
-    phrasePopup,
-    closePhrasePopup,
-    selectPhrase,
-    hoveredTokenIdxRef,
-    dragStore,
-  } = useTextSelection(
-    textContainerRef,
-    () => {
-      setPopup(null);
-      setWordPopupTarget(null);
-      setPhraseTarget(null);
-    },
-    (element) => openDetails(element),
-  );
-
-  const handleExpandPopup = useCallback(() => {
-    if (!popup) return;
-    // Showing the translation re-created the word's element
-    const idx = popup.element.dataset.tokenIdx;
-    const element =
-      textContainerRef.current?.querySelector<HTMLElement>(
-        `[data-word-token][data-token-idx="${idx}"]`,
-      ) ?? popup.element;
-    setWordPopupTarget({ term: popup.term, element });
-  }, [popup]);
-
-  const handleToggleTranslations = useCallback(() => {
-    setShowTranslations((prev) => !prev);
-  }, []);
-
-  const handleClearTranslations = useCallback(() => {
-    setPersistedTranslations(new Map());
-    setPhraseGroups(new Map());
-    // So that clicking the same word translates it again
-    setPopup(null);
-  }, []);
-
-  useEffect(() => {
-    setPopup(null);
-    setWordPopupTarget(null);
-    setPhraseTarget(null);
-  }, [currentPage]);
+  useEffect(closeSelection, [currentPage, closeSelection]);
 
   // Translations are stored by position, which these change
   useEffect(() => {
-    handleClearTranslations();
-    setWordPopupTarget(null);
-  }, [fullText, perPage, handleClearTranslations]);
-
-  const handleRemoveTranslation = useCallback((idx: number) => {
-    setPersistedTranslations((prev) => {
-      const next = new Map(prev);
-      next.delete(idx);
-      return next;
-    });
-    setPhraseGroups((prev) => {
-      if (!prev.has(idx)) return prev;
-      const next = new Map(prev);
-      next.delete(idx);
-      return next;
-    });
-    setPopup((prev) =>
-      Number(prev?.element.dataset.tokenIdx) === idx ? null : prev,
-    );
-  }, []);
+    clearTranslations();
+    closeSelection();
+  }, [fullText, perPage, clearTranslations, closeSelection]);
 
   const lastMarked = useLastMarked();
 
-  const lastPhraseRef = useRef<string | null>(null);
-  const playTtsText = useSpeech(
-    lesson?.data.collection.sourceLanguage?.code,
-    showError,
-  );
-
-  const handlePlayTts = useCallback(
-    () => playTtsText(lastPhraseRef.current),
-    [playTtsText],
-  );
-
   const handlePrevPage = useCallback(() => {
-    setPopup(null);
-    setWordPopupTarget(null);
-    closePhrasePopup();
+    closeSelection();
     goPrev();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [goPrev, closePhrasePopup]);
+  }, [goPrev, closeSelection]);
 
   const handleGoToPage = useCallback(
     (n: number) => {
-      closePhrasePopup();
+      closeSelection();
       goToPage(n);
       window.scrollTo({ top: 0 });
     },
-    [goToPage, closePhrasePopup],
+    [goToPage, closeSelection],
   );
 
   // Finishing a page marks its remaining new words as known
@@ -625,195 +508,12 @@ export default function ReaderPage({
 
   const handleNextPage = useCallback(() => {
     handleDone();
-    setPopup(null);
-    setWordPopupTarget(null);
-    closePhrasePopup();
+    closeSelection();
     goNext();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [goNext, closePhrasePopup, handleDone]);
+  }, [goNext, closeSelection, handleDone]);
 
-  // The word that "p" reads out, however it was selected
-  useEffect(() => {
-    if (popup) lastPhraseRef.current = popup.term;
-  }, [popup]);
-
-  const { syncSelectedIdx } = useReaderNavigation(textContainerRef, {
-    popup,
-    setPopup: handleSetPopup,
-    closePhrasePopup,
-    hoveredTokenIdxRef,
-    getWord,
-    onSetStatus: handleSetStatus,
-    onExpandPopup: handleExpandPopup,
-    onToggleTranslations: handleToggleTranslations,
-    onClearTranslations: handleClearTranslations,
-    onPrevPage: handlePrevPage,
-    onNextPage: handleNextPage,
-    onPlayTts: handlePlayTts,
-  });
-
-  function openDetails(element: HTMLElement) {
-    const term = element.dataset.wordText ?? element.textContent ?? "";
-    syncSelectedIdx(element);
-    closePhrasePopup();
-    setPopup({ term, element });
-    setWordPopupTarget({ term, element });
-  }
-
-  const toldOffline = useRef(false);
-  const persistedTranslationsRef = useRef(persistedTranslations);
-  persistedTranslationsRef.current = persistedTranslations;
-  const phraseGroupsRef = useRef(phraseGroups);
-  phraseGroupsRef.current = phraseGroups;
-
-  useEffect(() => {
-    // A saved word may already have a translation, so wait for them to load
-    if (!popup || !lesson?.data || !wordsLoaded) return;
-    const idx = Number(popup.element.dataset.tokenIdx);
-    // A phrase's translation is stored at its first word. Keep it there.
-    const startsPhrase = phraseGroupsRef.current.has(idx);
-    if (persistedTranslationsRef.current.has(idx) && !startsPhrase) return;
-
-    const { term } = popup;
-    const saved = getWord(term)?.translation;
-    if (saved && startsPhrase) return;
-    if (saved) {
-      setPersistedTranslations((prev) => new Map(prev).set(idx, saved));
-      return;
-    }
-
-    const sourceLang = lesson.data.collection.sourceLanguage?.code;
-    const targetLang = lesson.data.collection.targetLanguage?.code;
-    if (!sourceLang || !targetLang) return;
-
-    // Replace the placeholder, unless it was removed in the meantime. This runs
-    // even if another word was selected since, or the placeholder would stay.
-    const resolvePlaceholder = (translation: string | null) =>
-      setPersistedTranslations((prev) => {
-        if (startsPhrase || prev.get(idx) !== PENDING) return prev;
-        const next = new Map(prev);
-        if (translation) next.set(idx, translation);
-        else next.delete(idx);
-        return next;
-      });
-
-    if (!startsPhrase)
-      setPersistedTranslations((prev) => new Map(prev).set(idx, PENDING));
-    apiFetch<{ data: { translation: string } }>("/translate/word", {
-      method: "POST",
-      body: JSON.stringify({ term, sourceLang, targetLang }),
-    })
-      .then(({ data: { translation } }) => {
-        resolvePlaceholder(translation);
-        // Don't replace a translation typed in while waiting
-        if (translation && !getWord(term)?.translation)
-          saveWord(term, { translation });
-      })
-      .catch((err) => {
-        resolvePlaceholder(null);
-        // Once is enough: the reader may just want to see or change the status
-        if (isOfflineError(err)) {
-          if (toldOffline.current) return;
-          toldOffline.current = true;
-          toast("New words can't be translated offline.", "info");
-        } else showError(err);
-      });
-  }, [popup, getWord, saveWord, lesson, wordsLoaded, showError, toast]);
-
-  useEffect(() => {
-    const container = textContainerRef.current;
-    if (!container) return;
-
-    function handleContextMenu(e: MouseEvent) {
-      // Holding a finger is handled by useTextSelection
-      if (isTouch()) {
-        e.preventDefault();
-        return;
-      }
-      const el = (e.target as HTMLElement).closest<HTMLElement>(
-        "[data-word-token]",
-      );
-      if (!el) return;
-      e.preventDefault();
-      openDetails(el);
-    }
-
-    container.addEventListener("contextmenu", handleContextMenu);
-    return () =>
-      container.removeEventListener("contextmenu", handleContextMenu);
-  });
-
-  const phrasePopupRef = useRef(phrasePopup);
-  useEffect(() => {
-    if (!phrasePopup || !lesson?.data) return;
-    if (phrasePopup === phrasePopupRef.current) return;
-    phrasePopupRef.current = phrasePopup;
-
-    const { anchorWordIdx, allTokenIndices, phrase } = phrasePopup;
-    lastPhraseRef.current = phrase;
-    setPhraseTarget({ phrase, anchorIdx: anchorWordIdx });
-    const sourceLang = lesson.data.collection.sourceLanguage?.code;
-    const targetLang = lesson.data.collection.targetLanguage?.code;
-
-    if (!sourceLang || !targetLang) return;
-
-    setPhraseGroups((prev) =>
-      new Map(prev).set(anchorWordIdx, allTokenIndices),
-    );
-    setPersistedTranslations((prev) =>
-      new Map(prev).set(anchorWordIdx, PENDING),
-    );
-    closePhrasePopup();
-
-    apiFetch<{ data: { translation: string } }>("/translate/sentence", {
-      method: "POST",
-      body: JSON.stringify({ sentence: phrase, sourceLang, targetLang }),
-    })
-      .then((res) => {
-        setPersistedTranslations((prev) =>
-          // Unless it was removed in the meantime
-          prev.get(anchorWordIdx) === PENDING
-            ? new Map(prev).set(anchorWordIdx, res.data.translation)
-            : prev,
-        );
-      })
-      .catch((err) => {
-        showError(err);
-        setPersistedTranslations((prev) => {
-          const next = new Map(prev);
-          next.delete(anchorWordIdx);
-          return next;
-        });
-        setPhraseGroups((prev) => {
-          const next = new Map(prev);
-          next.delete(anchorWordIdx);
-          return next;
-        });
-      });
-  }, [phrasePopup, lesson, closePhrasePopup, showError]);
-
-  const handleWordClick = useCallback(
-    (term: string, element: HTMLElement) => {
-      closePhrasePopup();
-      syncSelectedIdx(element);
-      setWordPopupTarget(null);
-      setShowTranslations(true);
-      // Clicking the same word again deselects it. Compare positions, because
-      // the text can contain the word more than once.
-      const idx = element.dataset.tokenIdx;
-      setPopup((prev) =>
-        prev?.element.dataset.tokenIdx === idx ? null : { term, element },
-      );
-    },
-    [closePhrasePopup, syncSelectedIdx],
-  );
-
-  const handleUpdateWord = useCallback(
-    (data: WordChanges) => {
-      if (wordPopupTarget) saveWord(wordPopupTarget.term, data);
-    },
-    [wordPopupTarget, saveWord],
-  );
+  turnPage.current = { previous: handlePrevPage, next: handleNextPage };
 
   const wordCount = useMemo(() => {
     if (!page?.text) return 0;
@@ -848,20 +548,6 @@ export default function ReaderPage({
   }
 
   const { data: lessonData } = lesson;
-  const currentWordForPopup = wordPopupTarget
-    ? getWord(wordPopupTarget.term)
-    : undefined;
-
-  const popupIdx = Number(popup?.element.dataset.tokenIdx);
-  const findWord = (idx: number) =>
-    textContainerRef.current?.querySelector<HTMLElement>(
-      `[data-word-token][data-token-idx="${idx}"]`,
-    );
-  const sentence =
-    showBar && popup && textContainerRef.current
-      ? getSentenceWords(textContainerRef.current, popupIdx)
-      : [];
-
   const lessons = lessonData.collection.lessons;
   const currentIdx = lessons.findIndex((l) => l.id === lessonId);
   const prevLesson = currentIdx > 0 ? lessons[currentIdx - 1] : null;
@@ -909,14 +595,30 @@ export default function ReaderPage({
         currentPage={currentPage}
         totalPages={totalPages}
         onGoToPage={handleGoToPage}
-        translationsShown={showTranslations}
-        onToggleTranslations={handleToggleTranslations}
-        onClearTranslations={
-          persistedTranslations.size > 0 ? handleClearTranslations : undefined
-        }
+        translationsShown={text.translationsShown}
+        onToggleTranslations={text.toggleTranslations}
+        onClearTranslations={text.hasTranslations ? clearTranslations : undefined}
         appearanceOpen={showAppearance}
-        onAppearanceOpenChange={setShowAppearance}
+        onAppearanceOpenChange={(open) => {
+          setShowAppearance(open);
+          if (open) setShowAbout(false);
+        }}
+        about={
+          canChat
+            ? { open: showAbout, onToggle: () => openAbout(!showAbout), ref: aboutButtonRef }
+            : undefined
+        }
       />
+      {showAbout && (
+        <LessonPanel
+          lessonId={lessonId}
+          selected={text.selected}
+          explanations={explanations}
+          onExplain={explain}
+          openerRef={aboutButtonRef}
+          onClose={() => setShowAbout(false)}
+        />
+      )}
 
       <div
         style={{
@@ -998,6 +700,9 @@ export default function ReaderPage({
                 onClose={dismissUndone}
                 items={[
                   ...undoItems,
+                  ...(canChat
+                    ? [{ label: "About this lesson", onClick: () => openAbout(true) }]
+                    : []),
                   { label: "Edit lesson", onClick: () => setShowEditModal(true) },
                   {
                     label: generateTts.isPending
@@ -1041,7 +746,7 @@ export default function ReaderPage({
         {/* Reader body */}
         <div
           className="reader-column px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
-          data-beside-panel={showAppearance || undefined}
+          data-beside-panel={showAppearance || showAbout || undefined}
           style={{
             "--col": colMax,
             maxWidth: colMax,
@@ -1063,14 +768,8 @@ export default function ReaderPage({
           >
             <TokenizedText
               text={page.text}
-              getWord={getWord}
-              wordVersion={wordVersion}
-              onWordClick={handleWordClick}
-              persistedTranslations={persistedTranslations}
-              onRemoveTranslation={handleRemoveTranslation}
-              phraseGroups={phraseGroups}
-              hideTranslations={!showTranslations}
               tokenOffset={page.tokenOffset}
+              {...text.textProps}
             />
           </div>
 
@@ -1169,66 +868,7 @@ export default function ReaderPage({
         />
       )}
 
-      {showBar && popup && !wordPopupTarget && (
-        <SelectionBar
-          key={popupIdx}
-          text={popup.term}
-          translation={
-            getWord(popup.term)?.translation ??
-            (phraseGroups.has(popupIdx)
-              ? undefined
-              : persistedTranslations.get(popupIdx))
-          }
-          getElement={() => findWord(popupIdx)}
-          onPlay={() => playTtsText(popup.term)}
-          onClose={() => setPopup(null)}
-          status={getWord(popup.term)?.status}
-          onSetStatus={(status) => handleSetStatus(popup.term, status)}
-          onDetails={handleExpandPopup}
-          onTranslateSentence={
-            sentence.length > 1
-              ? () =>
-                  selectPhrase(
-                    Number(sentence[0].dataset.tokenIdx),
-                    Number(sentence[sentence.length - 1].dataset.tokenIdx),
-                  )
-              : undefined
-          }
-        />
-      )}
-
-      {showBar &&
-        !popup &&
-        phraseTarget &&
-        persistedTranslations.has(phraseTarget.anchorIdx) && (
-          <SelectionBar
-            key={`phrase-${phraseTarget.anchorIdx}`}
-            text={phraseTarget.phrase}
-            getElement={() => findWord(phraseTarget.anchorIdx)}
-            onPlay={() => playTtsText(phraseTarget.phrase)}
-            onClose={() => setPhraseTarget(null)}
-            onRemove={() => handleRemoveTranslation(phraseTarget.anchorIdx)}
-          />
-        )}
-
-      <SelectionBubble
-        store={dragStore}
-        fontFamily={fontFamily}
-        fontSize={readerSettings.fontSize}
-      />
-
-      {wordPopupTarget && (
-        <WordPopup
-          key={wordPopupTarget.element.dataset.tokenIdx}
-          term={wordPopupTarget.term}
-          word={currentWordForPopup}
-          anchorEl={wordPopupTarget.element}
-          dictionaryLinks={dictionaryLinks}
-          onUpdateWord={handleUpdateWord}
-          onClose={() => setWordPopupTarget(null)}
-          onPlay={() => playTtsText(wordPopupTarget.term)}
-        />
-      )}
+      {text.popups}
     </div>
   );
 }

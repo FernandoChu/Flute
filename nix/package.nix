@@ -36,6 +36,8 @@ let
       buildPhase = ''
         export HOME=$TMPDIR BUN_INSTALL_CACHE_DIR=$TMPDIR/cache
         bun install --frozen-lockfile --ignore-scripts --no-progress ${flags}
+        # A copy of Claude Code, 300 MB. The module uses the one from nixpkgs.
+        rm -rf node_modules/@anthropic-ai/claude-agent-sdk-*
       '';
       installPhase = ''
         mkdir $out
@@ -49,12 +51,12 @@ let
 
   buildModules = fetchModules {
     name = "build-modules";
-    hash = "sha256-sq8Gqp/lYFnoTX+XgYY/KY39izFI4ds1BG5m/oXw+uI=";
+    hash = "sha256-FZxf1ykP8M2k/h69xhhCHqYYPt2n+awqzy9HZKMPMxE=";
   };
   runtimeModules = fetchModules {
     name = "runtime-modules";
     flags = "--production --filter server --filter shared";
-    hash = "sha256-NyeZdjpY9W34hbvnp8RS95kCpEEIwTx2cjsm5w6UFxo=";
+    hash = "sha256-pvcJn8bhhQb/Wvtp9K34qrD5BAlfofL5H8BL1/DDUvU=";
   };
 in
 stdenv.mkDerivation {

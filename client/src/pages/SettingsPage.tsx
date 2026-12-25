@@ -4,9 +4,11 @@ import { TRANSLATION_PROVIDERS, TTS_PROVIDERS } from "shared";
 import { apiFetch } from "../lib/api";
 import { useToast } from "../components/Toast";
 import { useAuth } from "../hooks/useAuth";
+import { useChatStatus } from "../hooks/useChatStatus";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import OfflineSettings from "../components/settings/OfflineSettings";
+import { ChatDefaults, ClaudePlan } from "../components/settings/ChatSettings";
 import AppearanceSample from "../components/settings/AppearanceSample";
 import ReadingAppearance, {
   ReadingAppearanceTitle,
@@ -820,6 +822,7 @@ function TtsSection({
 type TabKey =
   | "dictionaries"
   | "languages"
+  | "chat"
   | "appearance"
   | "keybindings"
   | "offline";
@@ -827,6 +830,7 @@ type TabKey =
 const TABS: { key: TabKey; label: string }[] = [
   { key: "dictionaries", label: "Dictionaries" },
   { key: "languages", label: "Languages" },
+  { key: "chat", label: "Chat" },
   { key: "appearance", label: "Appearance" },
   { key: "offline", label: "Offline" },
   { key: "keybindings", label: "Keybindings" },
@@ -875,6 +879,7 @@ export default function SettingsPage() {
   const onKeyError = (err: Error) => toast(err.message, "error");
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>("dictionaries");
+  const { enabled: canChat } = useChatStatus();
 
   const [selectedProvider, setSelectedProvider] = useState<string>(
     TRANSLATION_PROVIDERS[0],
@@ -1082,7 +1087,7 @@ export default function SettingsPage() {
           marginBottom: 8,
         }}
       >
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.key !== "chat" || canChat).map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
@@ -1133,6 +1138,23 @@ export default function SettingsPage() {
 
       <div style={sectionStyle}>
         {tab === "appearance" && <AppearanceSection />}
+
+        {tab === "chat" && (
+          <>
+            <Row
+              label="New chats"
+              sub="How they start, on all your devices. Each chat can change its own. They use the languages chosen under Languages."
+            >
+              <ChatDefaults />
+            </Row>
+            <Row
+              label="Claude plan"
+              sub="Chatting counts towards your own Claude plan. It has nothing to do with the limits for translations and audio."
+            >
+              <ClaudePlan />
+            </Row>
+          </>
+        )}
 
         {tab === "offline" && (
           <Row

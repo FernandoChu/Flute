@@ -1,0 +1,89 @@
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+
+/** Below the top bar. On screens without room for that, at the bottom. */
+export default function SidePanel({
+  label,
+  title,
+  openerRef,
+  onClose,
+  staysOpen = false,
+  children,
+}: {
+  label: string;
+  title: ReactNode;
+  /** The button that opened it, which also closes it */
+  openerRef?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  /** When pressing next to it, to use it together with the page */
+  staysOpen?: boolean;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const opener = openerRef?.current;
+    panelRef.current?.focus({ preventScroll: true });
+
+    // Close with a press next to the panel, but not by scrolling the text: that
+    // cancels the press. The opener closes the panel itself.
+    let pressedOutside = false;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      pressedOutside =
+        !panelRef.current?.contains(target) && !opener?.contains(target);
+    };
+    const onPointerUp = () => {
+      if (pressedOutside && !staysOpen) onCloseRef.current();
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      // While it stays open, Escape is also for what's next to it
+      if (e.key !== "Escape") return;
+      if (staysOpen && !panelRef.current?.contains(e.target as Node)) return;
+      onCloseRef.current();
+      opener?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openerRef, staysOpen]);
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      className={
+        "nice-scroll fixed z-[60] overflow-y-auto overscroll-contain border-rule bg-paper-deep shadow-[var(--shadow-lg)] outline-none " +
+        "max-lg:inset-x-0 max-lg:bottom-[var(--bottom-bar)] max-lg:max-h-[52dvh] max-lg:rounded-t-[14px] max-lg:border-t " +
+        "lg:right-[max(32px,calc(50%-668px))] lg:top-[calc(66px+env(safe-area-inset-top))] lg:max-h-[calc(100dvh-82px)] lg:w-[304px] lg:rounded-xl lg:border"
+      }
+    >
+      <div className="mx-auto max-w-[680px] p-[18px] max-sm:px-5">
+        <div className="mb-3.5 flex items-start justify-between">
+          {title}
+          <button
+            onClick={() => {
+              onClose();
+              openerRef?.current?.focus();
+            }}
+            aria-label="Close"
+            className={`-mr-2.5 -mt-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0 text-[22px] leading-none text-ink-soft ${staysOpen ? "" : "lg:hidden"}`}
+          >
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}

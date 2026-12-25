@@ -18,6 +18,10 @@ import audioRoutes from "./routes/audio.js";
 import ttsRoutes from "./routes/tts.js";
 import progressRoutes from "./routes/progress.js";
 import offlineRoutes from "./routes/offline.js";
+import chatRoutes from "./routes/chats.js";
+import { closeDatabase } from "./db.js";
+import { closeProvider } from "./services/chat/provider.js";
+import { failInterruptedTurns } from "./services/chat/turns.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -50,6 +54,7 @@ app.use("/api/vocabulary", vocabularyRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/tts", ttsRoutes);
 app.use("/api/offline", offlineRoutes);
+app.use("/api/chats", chatRoutes);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ error: { message: "Not found" } });
@@ -74,6 +79,16 @@ app.get("*", (_req, res, _next) => {
 // Global error handler
 app.use(errorHandler);
 
+failInterruptedTurns();
+
 app.listen({ port: PORT, host: HOST }, () => {
   console.log(`Server running on port ${PORT}`);
 });
+
+// Don't leave Claude's process behind
+for (const signal of ["SIGTERM", "SIGINT"] as const)
+  process.once(signal, () => {
+    closeProvider();
+    closeDatabase();
+    process.exit(0);
+  });

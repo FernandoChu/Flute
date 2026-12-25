@@ -33,7 +33,7 @@ bun run user <username>  # Create a user, or change their password
 **Monorepo** with Bun workspaces: `shared`, `server`, `client`. Bun is the runtime, package manager and test runner (`bun:test`). It runs TypeScript directly, so only the client is built.
 
 ### shared/
-Types (`WordStatus` enum, entity interfaces), constants (providers, file types), `tokenizer.ts` (tokenization, word normalization, sentence extraction) and `changes.ts` (changes made while reading, and `previewChange()`, which has to do the same as the server). Used by both server and client.
+Types (`WordStatus` enum, entity interfaces), constants (providers, file types), `tokenizer.ts` (tokenization, word normalization, sentence extraction) and `chat.ts` (chats, their settings and events) and `changes.ts` (changes made while reading, and `previewChange()`, which has to do the same as the server). Used by both server and client.
 
 ### server/
 Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, services in `src/services/`.
@@ -46,6 +46,7 @@ Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, servic
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting. `review.service.ts` saves ratings, with the schedule from before the last one in `previous`, to undo it
 - **File parsing**: `file-parser.ts` handles .txt, .epub (chapters→lessons), .srt
 - **Changes made while reading**: `change.service.ts` applies them (`POST /api/offline/changes`). They can be old, or sent twice: `applied_changes` has their ids, and the latest change to each field of a word wins. A change that isn't possible is left out, never an error, or the device would send it forever. `offline.service.ts` gives the device its copy
+- **Chat**: `src/services/chat/`, only for the account in `CHAT_USERNAME`, because it uses one person's Claude plan. `claude.provider.ts` runs Claude Code through the Agent SDK (`CLAUDE_PATH`; its own copy of Claude Code is removed when packaging) and is the only file that knows about it; tests replace it with `setProvider()` and never call Claude. `config.ts` chooses what its process can see: never pass on `ANTHROPIC_*` or Flute's secrets. `turns.ts` gives answers: one at a time, sent as a JSON object per line. They go on when the browser is gone; sending the same turn id again joins them. `prompts.ts` has everything that Claude is told
 - **Authorization**: `assertOwnership(userId, resource, resourceId)` checks collection/lesson ownership
 
 ### client/
@@ -59,6 +60,8 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 - **Reading position**: `useReadingPosition` saves which word is at the top of the view, as a character offset in the lesson, so it holds for any font, screen and page size
 - **Reading appearance**: `ReadingAppearance` has the settings that all lessons share (`useReaderSettings`), for the reader and the settings page. What concerns one lesson goes in the menu next to its title
 - **Fonts**: from `@fontsource-variable` packages, imported in `main.tsx`, so that nothing is loaded from other servers
+- **Selecting words**: `useInteractiveText` (`components/reader/InteractiveText.tsx`) has all of it, for the reader and chats. Each answer in a chat is a `data-text-block`, which selections can't leave, and its tokens have positions that no other text on the page has
+- **Chat**: `useChat` has the open conversation, and follows answers while they are written. `useChatStatus` tells whether this account can chat; hide everything about it otherwise
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`
 
@@ -74,7 +77,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 ## Database
 
-SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, applied_changes, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
+SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, applied_changes, chats, chat_turns, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
 
 Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, Known=5, Ignored=6.
 
@@ -86,4 +89,5 @@ Requires `.env` in `server/` with:
 - `PORT` — server port (default 3001)
 - `HOST` — optional, only accept connections to this address
 - `UPLOADS_DIR` — optional, where lesson audio is stored (default `uploads/`)
+- `CHAT_USERNAME`, `CLAUDE_TOKEN_FILE`, `CLAUDE_PATH`, `CHAT_DIR` — optional, for chatting with Claude (see `.env.example`). Without a token file it uses the login of Claude Code on this computer
 - `MONTHLY_{TRANSLATION,TTS}_CHARS_{PER_USER,TOTAL}` — optional monthly character limits (see `.env.example`)

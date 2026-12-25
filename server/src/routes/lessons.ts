@@ -1,12 +1,13 @@
 import { Router, Request, Response, NextFunction } from "express";
 import multer from "multer";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { db, transaction } from "../db.js";
 import { collections, languages, lessons, words } from "../schema.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertOwnership, NotFoundError, ForbiddenError } from "../services/authorization.js";
 import { parseFile, type ParsedLesson } from "../services/file-parser.js";
+import { addLesson, nextPosition } from "../services/lesson.service.js";
 import { removeLessonAudio } from "../services/uploads.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { countStatuses, SUPPORTED_FILE_TYPES } from "shared";
@@ -39,15 +40,6 @@ function handleServiceError(err: unknown, res: Response, next: NextFunction) {
     return;
   }
   next(err);
-}
-
-/** The position after the last lesson of a collection. */
-function nextPosition(collectionId: string): number {
-  return db
-    .select({ next: sql<number>`coalesce(max(${lessons.position}), -1) + 1` })
-    .from(lessons)
-    .where(eq(lessons.collectionId, collectionId))
-    .get()!.next;
 }
 
 // GET /api/collections/:collectionId/lessons
@@ -114,17 +106,7 @@ router.post(
         return;
       }
 
-
-      const lesson = db
-        .insert(lessons)
-        .values({
-          collectionId,
-          title: title.trim(),
-          textContent: textContent.trim(),
-          position: nextPosition(collectionId),
-        })
-        .returning()
-        .get();
+      const lesson = addLesson(collectionId, title.trim(), textContent.trim());
       res.status(201).json({ data: lesson });
     } catch (err) {
       handleServiceError(err, res, next);
