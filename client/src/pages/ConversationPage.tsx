@@ -54,6 +54,43 @@ function useStayAtEnd(contents: unknown) {
   }, []);
 }
 
+/** Keyboards are higher than this, and the address bar of the browser isn't */
+const KEYBOARD_PX = 120;
+
+/**
+ * Keep what is above the composer there when a keyboard opens or closes. It
+ * changes the height of the page, but browsers don't scroll by themselves.
+ */
+function useKeepAboveKeyboard() {
+  useEffect(() => {
+    let height = window.innerHeight;
+    /** What the end of the view was at */
+    let bottom = window.scrollY + height;
+    let moved = false;
+    const onScroll = () => {
+      // Otherwise it's from the change that `onResize` is about to handle
+      if (window.innerHeight === height) bottom = window.scrollY + height;
+    };
+    const onResize = () => {
+      const change = window.innerHeight - height;
+      height = window.innerHeight;
+      // Not for the fields in panels, which are next to what they're about
+      const opened = change < -KEYBOARD_PX && !!document.activeElement?.closest(".chat-composer");
+      if (opened || (moved && change > KEYBOARD_PX)) {
+        window.scrollTo({ top: bottom - height, behavior: "instant" });
+        moved = opened;
+      }
+      bottom = window.scrollY + height;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+}
+
 export default function ConversationPage({ chatId }: { chatId: string }) {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -144,6 +181,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   };
 
   const goToEnd = useStayAtEnd(turns);
+  useKeepAboveKeyboard();
   const { closeSelection } = words;
   const say = (message: Message) => {
     closeSelection();
