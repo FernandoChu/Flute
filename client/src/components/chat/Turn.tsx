@@ -224,8 +224,6 @@ function describe({ error }: ChatTurn): string {
       return error.resetsAt
         ? `It resets at ${formatReset(error.resetsAt)}. Your message is saved, so you can send it again then.`
         : "Your message is saved, so you can send it again later.";
-    case "CLAUDE_LOGIN":
-      return "Its token may have expired. Make a new one with “claude setup-token”, and restart Flute.";
     case "OFFLINE":
       return "Claude needs a connection. Your message may not have arrived yet.";
     default:
@@ -257,6 +255,11 @@ function Unanswered({
           <button onClick={() => onTakeBack(turn)} className="btn btn-ghost">
             Edit
           </button>
+        )}
+        {code === "CLAUDE_LOGIN" && (
+          <Link href="/settings?tab=chat" className="btn btn-ghost no-underline">
+            Open settings
+          </Link>
         )}
         {code === "PLAN_LIMIT" && (
           <Link href="/review" className="btn btn-ghost no-underline">

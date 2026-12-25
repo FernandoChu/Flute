@@ -23,8 +23,8 @@ for line in sys.stdin:
         token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
         secrets = [name for name in os.environ if name.startswith(("ENCRYPTION", "ANTHROPIC"))]
         # Fails when it isn't started as Claude has to be
-        ok = token == "test-token" and not secrets and os.access(os.getcwd(), os.W_OK)
-        answer = "Hoi uit de test!" if ok else f"wrong environment: {secrets}"
+        ok = token in ("test-token", "other-token") and not secrets and os.access(os.getcwd(), os.W_OK)
+        answer = f"Hoi uit de {token[:-6]}!" if ok else f"wrong environment: {secrets}"
         for word in answer.split(" "):
             delta = {"type": "text_delta", "text": word + " "}
             event = {"type": "content_block_delta", "index": 0, "delta": delta}

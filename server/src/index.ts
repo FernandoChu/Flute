@@ -20,7 +20,7 @@ import progressRoutes from "./routes/progress.js";
 import offlineRoutes from "./routes/offline.js";
 import chatRoutes from "./routes/chats.js";
 import { closeDatabase } from "./db.js";
-import { closeProvider } from "./services/chat/provider.js";
+import { closeProviders } from "./services/chat/provider.js";
 import { failInterruptedTurns } from "./services/chat/turns.js";
 
 const app = express();
@@ -88,7 +88,7 @@ app.listen({ port: PORT, host: HOST }, () => {
 // Don't leave Claude's process behind
 for (const signal of ["SIGTERM", "SIGINT"] as const)
   process.once(signal, () => {
-    closeProvider();
+    closeProviders();
     closeDatabase();
     process.exit(0);
   });

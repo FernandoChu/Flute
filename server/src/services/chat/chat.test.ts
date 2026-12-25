@@ -11,13 +11,16 @@ import type { ChatProvider, Question, ReplyRequest } from "./provider";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flute-chat-test-"));
 process.env.DATABASE_FILE = path.join(dir, "test.db");
 process.env.UPLOADS_DIR = path.join(dir, "uploads");
-process.env.CHAT_USERNAME = "chatter";
+process.env.ENCRYPTION_KEY = "test";
+// Never started, because the provider is replaced
+process.env.CLAUDE_PATH = "claude";
 
 const { closeDatabase, db } = await import("../../db");
 const { chats, chatTurns, collections, explanations, languages, lessonProgress, lessons, users, wordReviews, words } =
   await import("../../schema");
 const { createSession } = await import("../session");
 const { ChatFailure, setProvider } = await import("./provider");
+const { saveToken } = await import("./login");
 const { failInterruptedTurns } = await import("./turns");
 const { errorHandler } = await import("../../middleware/errorHandler");
 const { default: routes } = await import("../../routes/chats");
@@ -60,6 +63,7 @@ class FakeProvider implements ChatProvider {
     if (answer === undefined) throw new ChatFailure("CLAUDE_FAILED", "No answer");
     return question.answer.parse(answer);
   }
+  test = async () => {};
   usage = () => ({ fiveHour: { used: 0.25, resetsAt: null }, sevenDay: null });
   close(chatId?: string) {
     this.closed.push(chatId);
@@ -85,7 +89,10 @@ beforeAll(async () => {
       .values({ username, studyLanguageId: dutch, nativeLanguageId: english })
       .returning()
       .get();
-    if (username === "chatter") userId = id;
+    if (username === "chatter") {
+      userId = id;
+      saveToken(id, "test");
+    }
     cookies[username] = `flute_session=${createSession(id)}`;
   }
   const app = express().use(express.json({ limit: "10mb" })).use("/chats", routes).use(errorHandler);
@@ -163,14 +170,13 @@ const until = async (check: () => unknown) => {
 };
 
 describe("access", () => {
-  it("is only for the user of the Claude plan", async () => {
+  it("is only for users with a Claude token", async () => {
     const chat = await start();
     const status = async (username: string) =>
       (await (await request("GET", "/status", undefined, username)).json()).data.enabled;
     expect(await status("chatter")).toBe(true);
     expect(await status("stranger")).toBe(false);
     expect((await request("GET", `/${chat.id}`, undefined, "stranger")).status).toBe(404);
-    expect((await request("POST", "", {}, "stranger")).status).toBe(404);
     expect((await fetch(`${base}/status`)).status).toBe(401);
   });
 

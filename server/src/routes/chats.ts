@@ -1,6 +1,12 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
-import { CHAT_KINDS, CHAT_LIMITS, type ChatEvent, type ChatStatus } from "shared";
+import {
+  CHAT_KINDS,
+  CHAT_LIMITS,
+  type ChatEvent,
+  type ChatStatus,
+  type ClaudeLogin,
+} from "shared";
 import { requireAuth } from "../middleware/auth.js";
 import { chatRateLimit } from "../middleware/rateLimit.js";
 import { AppError } from "../middleware/errorHandler.js";
@@ -19,13 +25,14 @@ import {
   setDefaults,
   updateChat,
 } from "../services/chat/chat.service.js";
-import { chatUsername } from "../services/chat/config.js";
+import { findClaude } from "../services/chat/config.js";
 import {
   askMore,
   listExplanations,
   setExplanationDeleted,
   startExplanation,
 } from "../services/chat/explanations.service.js";
+import { findLogin, readToken, removeToken, saveToken } from "../services/chat/login.js";
 import { ChatFailure, getProvider, type Picture } from "../services/chat/provider.js";
 import { findAnswer, leaveChat, startTurn } from "../services/chat/turns.js";
 import { CHAT_PICTURES_DIR } from "../services/uploads.js";
@@ -59,25 +66,32 @@ function read<T>(schema: z.ZodType<T>, body: unknown): T {
 
 const text = (max: number) => z.string().trim().max(max);
 
-const isEnabled = (req: Request) => req.user.username === chatUsername();
+/** Never with the token itself */
+function publicLogin(req: Request): ClaudeLogin | null {
+  const login = findLogin(req.user.id);
+  return login && { from: login.from, savedAt: login.savedAt };
+}
 
 // GET /api/chats/status
 router.get(
   "/status",
   respond((req): ChatStatus => {
-    const enabled = isEnabled(req);
+    const available = findClaude() !== null;
+    const login = available ? publicLogin(req) : null;
     return {
-      enabled,
+      available,
+      enabled: login !== null,
       settings: getDefaults(req.user.id, req.user.studyLanguageId),
       language: findLanguage(req.user.studyLanguageId),
-      usage: enabled ? getProvider().usage() : null,
+      usage: login && getProvider(req.user.id).usage(),
+      login,
     };
   }),
 );
 
-router.use((req, res, next) => {
-  if (isEnabled(req)) return next();
-  res.status(404).json({ error: { message: "Chatting is off for this account" } });
+router.use((_req, res, next) => {
+  if (findClaude()) return next();
+  res.status(404).json({ error: { message: "Chatting is off on this server" } });
 });
 
 // PUT /api/chats/settings: the defaults for new chats. The level is for the
@@ -85,6 +99,39 @@ router.use((req, res, next) => {
 router.put(
   "/settings",
   respond((req) => setDefaults(req.user.id, req.user.studyLanguageId, req.body)),
+);
+
+// PUT /api/chats/token: from `claude setup-token`, to use the user's Claude plan
+router.put(
+  "/token",
+  respond((req) => {
+    saveToken(req.user.id, readToken(req.body?.token));
+    return publicLogin(req);
+  }),
+);
+
+// DELETE /api/chats/token
+router.delete(
+  "/token",
+  respond((req) => {
+    removeToken(req.user.id);
+    return publicLogin(req);
+  }),
+);
+
+// POST /api/chats/token/test: ask Claude something with it, without saving it
+router.post(
+  "/token/test",
+  chatRateLimit,
+  respond(async (req) => {
+    try {
+      await getProvider(req.user.id).test(readToken(req.body?.token));
+    } catch (err) {
+      // Claude knows whose plan it is, so the token is fine
+      if (!(err instanceof ChatFailure && err.code === "PLAN_LIMIT")) throw err;
+    }
+    return { valid: true };
+  }),
 );
 
 const reader = (req: Request) => ({
@@ -175,7 +222,7 @@ router.delete(
   respond(async (req) => {
     const id = req.params.id as string;
     getChat(req.user.id, id);
-    await leaveChat(id);
+    await leaveChat(req.user.id, id);
     await deleteChat(req.user.id, id);
     return { success: true };
   }),

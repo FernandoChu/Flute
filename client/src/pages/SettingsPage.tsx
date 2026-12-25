@@ -9,6 +9,7 @@ import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import OfflineSettings from "../components/settings/OfflineSettings";
 import { ChatDefaults, ClaudePlan } from "../components/settings/ChatSettings";
+import ClaudeToken from "../components/settings/ClaudeToken";
 import AppearanceSample from "../components/settings/AppearanceSample";
 import ReadingAppearance, {
   ReadingAppearanceTitle,
@@ -878,8 +879,11 @@ export default function SettingsPage() {
   const { username, logout } = useAuth();
   const onKeyError = (err: Error) => toast(err.message, "error");
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>("dictionaries");
-  const { enabled: canChat } = useChatStatus();
+  const [tab, setTab] = useState<TabKey>(
+    // Other pages link to one with ?tab=
+    () => TABS.find((t) => t.key === new URLSearchParams(location.search).get("tab"))?.key ?? "dictionaries",
+  );
+  const { available: hasChat, enabled: canChat } = useChatStatus();
 
   const [selectedProvider, setSelectedProvider] = useState<string>(
     TRANSLATION_PROVIDERS[0],
@@ -1089,7 +1093,7 @@ export default function SettingsPage() {
           marginBottom: 8,
         }}
       >
-        {TABS.filter((t) => t.key !== "chat" || canChat).map((t) => (
+        {TABS.filter((t) => t.key !== "chat" || hasChat).map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
@@ -1144,17 +1148,27 @@ export default function SettingsPage() {
         {tab === "chat" && (
           <>
             <Row
-              label="New chats"
-              sub="How they start, on all your devices. Each chat can change its own. Every language you study has its own level."
+              label="Claude token"
+              sub="Lets you chat in Flute, and have texts explained, with your own Claude plan (Pro or Max). Run “claude setup-token” on a computer with Claude Code, and paste what it prints. It's encrypted, like your other keys."
             >
-              <ChatDefaults />
+              <ClaudeToken />
             </Row>
-            <Row
-              label="Claude plan"
-              sub="Chatting counts towards your own Claude plan. It has nothing to do with the limits for translations and audio."
-            >
-              <ClaudePlan />
-            </Row>
+            {canChat && (
+              <>
+                <Row
+                  label="New chats"
+                  sub="How they start, on all your devices. Each chat can change its own. Every language you study has its own level."
+                >
+                  <ChatDefaults />
+                </Row>
+                <Row
+                  label="Claude plan"
+                  sub="Chatting counts towards your own Claude plan. It has nothing to do with the limits for translations and audio."
+                >
+                  <ClaudePlan />
+                </Row>
+              </>
+            )}
           </>
         )}
 

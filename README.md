@@ -69,22 +69,18 @@ Create your account with `sudo flute-user <username>`. The database and audio ar
 
 ### Chatting with Claude
 
-You can practise in a chat with Claude: about what you read, with the words you are learning, or in a role-play. Words in the answers can be selected as in a book, and your mistakes are corrected. While reading, Claude can explain what you select (press E), and you can ask more about it there. That is saved with the chapter. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
+You can practise in a chat with Claude: about what you read, with the words you are learning, or in a role-play. Words in the answers can be selected as in a book, and your mistakes are corrected. While reading, Claude can explain what you select (press E), and you can ask more about it there. That is saved with the chapter. It's paid with your own Claude plan (Pro or Max) instead of an API key. Everyone who uses Flute needs their own. Chatting stops at the plan's limit, and doesn't use paid extra usage.
 
 On NixOS:
 
-1. Run `claude setup-token` on any computer and keep the token in a secret file. It's valid for a year.
-2. Turn it on:
+1. Turn it on:
    ```nix
-   services.flute.chat = {
-     enable = true;
-     username = "alice"; # your account in Flute
-     tokenFile = config.sops.secrets.claude-token.path;
-   };
+   services.flute.chat.enable = true;
 
    # Claude Code isn't free software
    nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "claude-code";
    ```
+2. Run `claude setup-token` on any computer with Claude Code, and save the token that it prints in Flute, in Settings → Chat. It's valid for a year.
 
 Without NixOS, install [Claude Code](https://code.claude.com) and see `.env.example`. The Docker image doesn't have it, so chatting is off there.
 

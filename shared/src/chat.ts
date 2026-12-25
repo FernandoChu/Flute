@@ -165,13 +165,27 @@ export interface PlanUsage {
   sevenDay: PlanLimit | null;
 }
 
+/** How a user logs in to Claude */
+export interface ClaudeLogin {
+  /**
+   * - `settings`: with the token that the user saved
+   * - `computer`: as whoever uses Claude Code there, while developing
+   */
+  from: "settings" | "computer";
+  /** Only of a token in the settings */
+  savedAt: string | null;
+}
+
 export interface ChatStatus {
-  /** Whether this server and user have the chat */
+  /** Whether this server has the chat */
+  available: boolean;
+  /** Whether the user can log in to Claude too, so that they can chat */
   enabled: boolean;
   /** Those of new chats, in the language that the user is studying */
   settings: ChatSettings;
   language: { id: number; code: string; name: string } | null;
   usage: PlanUsage | null;
+  login: ClaudeLogin | null;
 }
 
 /** What the server sends while Claude answers: one of these per line, as JSON */

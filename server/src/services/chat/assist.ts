@@ -32,7 +32,7 @@ const correctionAnswer = z.object({
 
 /** `previous` is Claude's message that the user answered */
 export async function correct(chat: ChatRow, text: string, previous: string): Promise<Correction> {
-  const { corrected, notes } = await getProvider().ask({
+  const { corrected, notes } = await getProvider(chat.userId).ask({
     model: chat.settings.model,
     instructions: correctionInstructions(chat.language.name, chat.nativeLanguage.name),
     text: `${previous ? `<answers-to>${previous}</answers-to>\n` : ""}<message>${text}</message>`,
@@ -67,7 +67,7 @@ export async function simplify(chat: ChatRow, turnId: string): Promise<string> {
   const turn = getTurn(chat.id, turnId);
   if (turn.simpler) return turn.simpler;
   if (!turn.reply) throw new AppError("There's nothing to simplify.", 400);
-  const { text } = await getProvider().ask({
+  const { text } = await getProvider(chat.userId).ask({
     model: chat.settings.model,
     instructions: simplerInstructions(chat.language.name),
     text: `<message>${turn.reply}</message>`,
@@ -87,7 +87,7 @@ export async function suggestReplies(chat: ChatRow): Promise<SuggestedReply[]> {
   const conversation = turns
     .map((t) => [t.text && `Learner: ${written(t)}`, t.reply && `Partner: ${t.reply}`].filter(Boolean).join("\n"))
     .join("\n");
-  const { replies } = await getProvider().ask({
+  const { replies } = await getProvider(chat.userId).ask({
     model: chat.settings.model,
     instructions: suggestionInstructions(
       chat.language.name,
@@ -146,7 +146,7 @@ export async function explain(
   const middle = found >= 0 ? found : position;
   const excerpt = lesson.text.slice(Math.max(0, middle - AROUND), middle + AROUND);
 
-  const { explanation } = await getProvider().ask({
+  const { explanation } = await getProvider(user.id).ask({
     model: user.model,
     instructions: explanationInstructions(lesson.language, native.name),
     text: [

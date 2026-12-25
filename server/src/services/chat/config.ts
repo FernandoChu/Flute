@@ -2,13 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { DATABASE_FILE } from "../../db-path.js";
 
-/**
- * The only account that can chat, or null when chatting is off. Everything that
- * Claude writes is counted towards one person's Claude plan, so it isn't for
- * other users.
- */
-export function chatUsername(): string | null {
-  return process.env.CHAT_USERNAME?.trim() || null;
+/** Claude Code on this computer. Without it, chatting is off. */
+export function findClaude(): string | null {
+  return process.env.CLAUDE_PATH || Bun.which("claude", { PATH: process.env.PATH });
 }
 
 /** What Claude's process needs to run and reach the internet */
@@ -29,14 +25,20 @@ const PASSED_ON = [
 /**
  * How to start Claude. Its process only gets the variables listed here. So it
  * doesn't see Flute's secrets, and no `ANTHROPIC_API_KEY` can make it use the
- * paid API instead of the Claude plan.
+ * paid API instead of the Claude plan. Each user has a folder for what Claude
+ * Code saves.
+ *
+ * Without a `token`, it uses the login of Claude Code on this computer.
  */
-export function claudeSetup(): {
+export function claudeSetup(
+  userId: string,
+  token: string | undefined,
+): {
   executable: string;
   cwd: string;
   env: Record<string, string>;
 } {
-  const executable = process.env.CLAUDE_PATH || Bun.which("claude");
+  const executable = findClaude();
   if (!executable) throw new Error("Claude Code isn't installed. Set CLAUDE_PATH.");
 
   const cwd = process.env.CHAT_DIR
@@ -53,13 +55,12 @@ export function claudeSetup(): {
   };
   passOn(PASSED_ON);
 
-  const tokenFile = process.env.CLAUDE_TOKEN_FILE;
-  if (tokenFile) {
-    env.CLAUDE_CODE_OAUTH_TOKEN = fs.readFileSync(tokenFile, "utf8").trim();
-    env.HOME = cwd;
-    env.CLAUDE_CONFIG_DIR = path.join(cwd, "config");
+  if (token) {
+    env.CLAUDE_CODE_OAUTH_TOKEN = token;
+    env.HOME = path.join(cwd, userId);
+    env.CLAUDE_CONFIG_DIR = path.join(env.HOME, "config");
+    fs.mkdirSync(env.HOME, { recursive: true, mode: 0o700 });
   } else {
-    // While developing: whoever is logged in to Claude Code on this computer
     passOn(["HOME", "USER", "CLAUDE_CONFIG_DIR"]);
   }
   return { executable, cwd, env };

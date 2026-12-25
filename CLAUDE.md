@@ -48,7 +48,7 @@ Express 4 + Drizzle ORM + SQLite (`bun:sqlite`). Routes in `src/routes/`, servic
 - **SRS**: `ts-fsrs` library wrapped in `srs.service.ts` — handles card scheduling, rating (Again/Hard/Good/Easy), interval formatting. `review.service.ts` saves ratings, with the schedule from before the last one in `previous`, to undo it
 - **File parsing**: `file-parser.ts` handles .txt, .epub (a lesson for each entry in the table of contents, which can cover several files or start in the middle of one), .srt
 - **Changes made while reading**: `change.service.ts` applies them (`POST /api/offline/changes`). They can be old, or sent twice: `applied_changes` has their ids, and the latest change to each field of a word wins. A change that isn't possible is left out, never an error, or the device would send it forever. `offline.service.ts` gives the device its copy
-- **Chat**: `src/services/chat/`, only for the account in `CHAT_USERNAME`, because it uses one person's Claude plan. `claude.provider.ts` runs Claude Code through the Agent SDK (`CLAUDE_PATH`; its own copy of Claude Code is removed when packaging) and is the only file that knows about it; tests replace it with `setProvider()` and never call Claude. `config.ts` chooses what its process can see: never pass on `ANTHROPIC_*` or Flute's secrets. `turns.ts` gives answers: one at a time, sent as a JSON object per line. They go on when the browser is gone; sending the same turn id again joins them. `prompts.ts` has everything that Claude is told
+- **Chat**: `src/services/chat/`, for users who saved a token of their own Claude plan (`login.ts`; it's in `api_keys`, as `claude`). `claude.provider.ts` runs Claude Code through the Agent SDK (`CLAUDE_PATH`; its own copy of Claude Code is removed when packaging) and is the only file that knows about it; tests replace it with `setProvider()` and never call Claude. `config.ts` chooses what its process can see: never pass on `ANTHROPIC_*` or Flute's secrets. `turns.ts` gives answers: one at a time for all users, to limit memory, sent as a JSON object per line. They go on when the browser is gone; sending the same turn id again joins them. `prompts.ts` has everything that Claude is told
 - **Authorization**: `assertOwnership(userId, resource, resourceId)` checks collection/lesson ownership
 
 ### client/
@@ -92,5 +92,5 @@ Requires `.env` in `server/` with:
 - `PORT` — server port (default 3001)
 - `HOST` — optional, only accept connections to this address
 - `UPLOADS_DIR` — optional, where lesson audio is stored (default `uploads/`)
-- `CHAT_USERNAME`, `CLAUDE_TOKEN_FILE`, `CLAUDE_PATH`, `CHAT_DIR` — optional, for chatting with Claude (see `.env.example`). Without a token file it uses the login of Claude Code on this computer
+- `CLAUDE_PATH`, `CHAT_DIR` — optional, for chatting with Claude (see `.env.example`). Without a saved token, `bun run dev` uses the login of Claude Code on this computer
 - `MONTHLY_{TRANSLATION,TTS}_CHARS_{PER_USER,TOTAL}` — optional monthly character limits (see `.env.example`)

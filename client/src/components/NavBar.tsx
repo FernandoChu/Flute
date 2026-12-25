@@ -111,7 +111,7 @@ function isActivePath(pathname: string, href: string, key: string): boolean {
   return pathname.startsWith(href);
 }
 
-/** Only some accounts can chat */
+/** Only users with a Claude token can chat */
 function useNav() {
   const { enabled } = useChatStatus();
   return enabled ? NAV : NAV.filter((n) => n.key !== "chat");

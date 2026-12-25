@@ -9,7 +9,7 @@ export const CHAT_STATUS_KEY = ["chat-status"];
 /** Who can chat, so that the tab is there before the server has answered */
 const STORAGE_KEY = "chatUser";
 
-/** Whether this account can chat with Claude, and its settings for new chats */
+/** Whether this user can chat with Claude, and their settings for new chats */
 export function useChatStatus(): ChatStatus {
   const { username } = useAuth();
   const { data } = useQuery({
@@ -25,12 +25,15 @@ export function useChatStatus(): ChatStatus {
     else localStorage.removeItem(STORAGE_KEY);
   }, [data, username]);
 
+  const couldChat = !!username && localStorage.getItem(STORAGE_KEY) === username;
   return (
     data ?? {
-      enabled: !!username && localStorage.getItem(STORAGE_KEY) === username,
+      available: couldChat,
+      enabled: couldChat,
       settings: DEFAULT_CHAT_SETTINGS,
       language: null,
       usage: null,
+      login: null,
     }
   );
 }

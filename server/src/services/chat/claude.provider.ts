@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import type { ChatModel, PlanLimit, PlanUsage } from "shared";
 import { claudeSetup } from "./config.js";
+import { findLogin } from "./login.js";
 import {
   ChatFailure,
   type ChatProvider,
@@ -41,6 +42,7 @@ type Content = Exclude<SDKUserMessage["message"]["content"], string>;
 interface Conversation {
   chatId: string;
   key: string;
+  token: string | undefined;
   lastTurnId: string | null;
   turns: number;
   /** The start of the conversation, until the first message is sent */
@@ -49,8 +51,13 @@ interface Conversation {
   query: Query;
 }
 
+/** What all users share, to limit how much memory Claude Code needs */
+const questions = new Set<Query>();
+const waiting: (() => void)[] = [];
+let latest: ClaudeProvider | null = null;
+
 /**
- * Claude, through Claude Code and the login of a Claude plan. The process of the
+ * Claude, through Claude Code and the Claude plan of a user. The process of the
  * latest conversation stays open, because starting one takes a few seconds.
  */
 export class ClaudeProvider implements ChatProvider {
@@ -60,10 +67,47 @@ export class ClaudeProvider implements ChatProvider {
   /** Until then, answers would be paid for with extra usage */
   #paidUntil: Date | null = null;
   #questions = new Set<Query>();
-  #waiting: (() => void)[] = [];
+  #token: string | undefined;
+
+  /** With `tested`, it uses that token instead of the saved one */
+  constructor(
+    private readonly userId: string,
+    private readonly tested?: string,
+  ) {}
 
   usage() {
+    this.#findToken();
     return this.#usage;
+  }
+
+  async test(token: string) {
+    // Another one, so that it doesn't mix up what is known about the saved token
+    await new ClaudeProvider(this.userId, token).ask({
+      model: "haiku",
+      instructions: "This checks whether you can be reached.",
+      text: "Answer with true.",
+      answer: z.object({ reached: z.boolean() }),
+    });
+  }
+
+  /** The token to use now. A new one can be of another plan, with its own limits. */
+  #findToken(): { found: boolean; token: string | undefined } {
+    const login = this.tested ? { token: this.tested } : findLogin(this.userId);
+    if (login?.token !== this.#token) {
+      this.#token = login?.token;
+      this.#usage = null;
+      this.#paidUntil = null;
+    }
+    return { found: !!login, token: login?.token };
+  }
+
+  /** Throws when it can't be used */
+  #login(): string | undefined {
+    const { found, token } = this.#findToken();
+    if (!found)
+      throw new ChatFailure("CLAUDE_LOGIN", "Save your Claude token in Settings, under Chat.");
+    if (this.#paidUntil && this.#paidUntil > new Date()) throw planLimit(this.#paidUntil);
+    return token;
   }
 
   close(chatId?: string) {
@@ -79,19 +123,20 @@ export class ClaudeProvider implements ChatProvider {
 
   async reply(request: ReplyRequest, onText: (text: string) => void, signal: AbortSignal) {
     signal.throwIfAborted();
-    this.#assertFree();
+    const token = this.#login();
     clearTimeout(this.#idle);
     const open = this.#conversation;
     const continues =
       open?.chatId === request.chatId &&
       open.key === request.key &&
+      open.token === token &&
       open.lastTurnId === request.previousTurnId &&
       open.turns < MAX_TURNS;
 
     let started = false;
     const run = async () => {
       const conversation =
-        continues && this.#conversation ? this.#conversation : this.#start(request);
+        continues && this.#conversation ? this.#conversation : this.#start(request, token);
       conversation.send([
         ...conversation.preface.splice(0),
         ...pictureContent(request.picture),
@@ -125,19 +170,20 @@ export class ClaudeProvider implements ChatProvider {
   }
 
   async ask<T>({ model, instructions, text, answer }: Question<T>): Promise<T> {
-    while (this.#questions.size >= MAX_QUESTIONS)
-      await new Promise<void>((resolve) => this.#waiting.push(resolve));
-    this.#assertFree();
+    while (questions.size >= MAX_QUESTIONS)
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    const token = this.#login();
 
     // `$schema` isn't among what Claude Code accepts
     const { $schema: _, ...schema } = z.toJSONSchema(answer);
     const question = query({
       prompt: text,
       options: {
-        ...this.#options(model, instructions),
+        ...this.#options(model, instructions, token),
         outputFormat: { type: "json_schema", schema },
       },
     });
+    questions.add(question);
     this.#questions.add(question);
     try {
       const { answer: given } = await this.#read(question, AbortSignal.timeout(SILENCE_MS));
@@ -147,17 +193,14 @@ export class ClaudeProvider implements ChatProvider {
       return parsed.data;
     } finally {
       question.close();
+      questions.delete(question);
       this.#questions.delete(question);
-      this.#waiting.shift()?.();
+      waiting.shift()?.();
     }
   }
 
-  #assertFree() {
-    if (this.#paidUntil && this.#paidUntil > new Date()) throw planLimit(this.#paidUntil);
-  }
-
-  #options(model: ChatModel, instructions: string): Options {
-    const { executable, cwd, env } = claudeSetup();
+  #options(model: ChatModel, instructions: string, token: string | undefined): Options {
+    const { executable, cwd, env } = claudeSetup(this.userId, token);
     return {
       model: MODELS[model],
       systemPrompt: instructions,
@@ -175,8 +218,14 @@ export class ClaudeProvider implements ChatProvider {
     };
   }
 
-  #start({ chatId, key, model, context }: ReplyRequest): Conversation {
+  #start(
+    { chatId, key, model, context }: ReplyRequest,
+    token: string | undefined,
+  ): Conversation {
+    // Answers wait for each other, so another user's conversation is only paused
+    if (latest) latest.#hangUp();
     this.#hangUp();
+    latest = this;
     const { instructions, tools, history } = context();
 
     const messages: SDKUserMessage[] = [];
@@ -193,6 +242,7 @@ export class ClaudeProvider implements ChatProvider {
     return (this.#conversation = {
       chatId,
       key,
+      token,
       lastTurnId: null,
       turns: 0,
       preface: historyContent(history),
@@ -207,7 +257,7 @@ export class ClaudeProvider implements ChatProvider {
       query: query({
         prompt: input(),
         options: {
-          ...this.#options(model, instructions),
+          ...this.#options(model, instructions, token),
           ...toolOptions(tools),
           includePartialMessages: true,
         },
@@ -304,7 +354,7 @@ function toFailure(
   if (problem && LOGIN_PROBLEMS.includes(problem))
     return new ChatFailure(
       "CLAUDE_LOGIN",
-      "Flute can't log in to Claude. Its token may have expired.",
+      "Claude doesn't accept the token. It may have expired: tokens last a year.",
     );
   if (problem === "overloaded" || problem === "server_error")
     return new ChatFailure("CLAUDE_FAILED", "Claude is busy at the moment. Try again soon.");

@@ -57,6 +57,8 @@ export interface ChatProvider {
   ): Promise<string>;
   /** Something that isn't part of a conversation */
   ask<T>(question: Question<T>): Promise<T>;
+  /** Whether Claude accepts a token. Throws a ChatFailure if not. */
+  test(token: string): Promise<void>;
   /** How much of the plan is used, as far as it's known */
   usage(): PlanUsage | null;
   /** Forget a conversation, or all of them */
@@ -87,17 +89,22 @@ export class ChatFailure extends Error {
   }
 }
 
-let provider: ChatProvider | null = null;
+/** One for each user, because each uses their own Claude plan */
+const providers = new Map<string, ChatProvider>();
+let replacement: ChatProvider | null = null;
 
-export function getProvider(): ChatProvider {
-  return (provider ??= new ClaudeProvider());
+export function getProvider(userId: string): ChatProvider {
+  if (replacement) return replacement;
+  let provider = providers.get(userId);
+  if (!provider) providers.set(userId, (provider = new ClaudeProvider(userId)));
+  return provider;
 }
 
 /** For tests */
 export function setProvider(other: ChatProvider): void {
-  provider = other;
+  replacement = other;
 }
 
-export function closeProvider(): void {
-  provider?.close();
+export function closeProviders(): void {
+  for (const provider of providers.values()) provider.close();
 }

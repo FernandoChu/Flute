@@ -62,7 +62,7 @@ class Answer {
 }
 
 const answers = new Map<string, Answer>();
-/** Claude has one conversation at a time, so answers wait for each other */
+/** One conversation at a time, of all users, so answers wait for each other */
 let queue: Promise<unknown> = Promise.resolve();
 
 /** After a restart, nobody is answering these anymore */
@@ -157,10 +157,10 @@ export function findAnswer(chatId: string, turnId?: string): Answer | undefined 
 }
 
 /** Stop what Claude is doing in a chat, and forget it */
-export async function leaveChat(chatId: string): Promise<void> {
+export async function leaveChat(userId: string, chatId: string): Promise<void> {
   const answer = answers.get(chatId);
   answer?.stop();
-  getProvider().close(chatId);
+  getProvider(userId).close(chatId);
   await answer?.ended;
 }
 
@@ -186,7 +186,7 @@ async function run(userId: string, answer: Answer): Promise<void> {
   };
   try {
     await answer.unlessStopped(before);
-    const reply = await getProvider().reply(
+    const reply = await getProvider(userId).reply(
       {
         chatId: chat.id,
         turnId: turn.id,
@@ -212,7 +212,7 @@ async function run(userId: string, answer: Answer): Promise<void> {
     release();
   }
 
-  const usage = getProvider().usage();
+  const usage = getProvider(userId).usage();
   if (usage) answer.send({ type: "usage", usage });
   // Not if the chat was deleted
   const saved = getTurns(chat.id).find((t) => t.id === turn.id);
