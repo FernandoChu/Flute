@@ -139,26 +139,44 @@ const reader = (req: Request) => ({
   model: getDefaults(req.user.id, null).model,
 });
 
-// GET /api/chats/explanations?lessonId: about a lesson, outside of a chat
+// GET /api/chats/explanations?lessonId, or ?chatId
 router.get(
   "/explanations",
-  respond((req) => listExplanations(req.user.id, String(req.query.lessonId))),
+  respond((req) => {
+    const { lessonId, chatId } = req.query;
+    return listExplanations(
+      req.user.id,
+      chatId ? { chatId: String(chatId) } : { lessonId: String(lessonId) },
+    );
+  }),
 );
 
-// POST /api/chats/explanations
+// POST /api/chats/explanations: about a lesson, or a message in a chat
 const newExplanation = z
   .object({
     id: z.uuid(),
-    lessonId: z.string(),
     selection: text(CHAT_LIMITS.selection).default(""),
     question: text(CHAT_LIMITS.question).default(""),
     position: z.number().int().min(0).default(0),
   })
-  .refine((body) => body.selection || body.question, "Select a text or ask something");
+  .refine((body) => body.selection || body.question, "Select a text or ask something")
+  .and(
+    z.union([
+      z.object({ chatId: z.string(), turnId: z.string() }),
+      z.object({ lessonId: z.string() }),
+    ]),
+  );
 router.post(
   "/explanations",
   chatRateLimit,
-  respond((req) => startExplanation(reader(req), read(newExplanation, req.body))),
+  respond((req) => {
+    const body = read(newExplanation, req.body);
+    const place =
+      "chatId" in body
+        ? { chatId: body.chatId, turnId: body.turnId }
+        : { lessonId: body.lessonId };
+    return startExplanation(reader(req), place, body);
+  }),
 );
 
 // POST /api/chats/explanations/:id/questions: ask more about it

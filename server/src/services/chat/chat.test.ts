@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { AddressInfo, Server } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
 import express from "express";
 import { eq, sql } from "drizzle-orm";
 import type { Chat, ChatEvent, ChatRecap, ChatSummary, ChatTurn, Explanation } from "shared";
@@ -14,6 +14,10 @@ process.env.UPLOADS_DIR = path.join(dir, "uploads");
 process.env.ENCRYPTION_KEY = "test";
 // Never started, because the provider is replaced
 process.env.CLAUDE_PATH = "claude";
+
+// All tests together ask for more than one user may in a minute
+const noLimit = (_req: unknown, _res: unknown, next: () => void) => next();
+mock.module("../../middleware/rateLimit", () => ({ chatRateLimit: noLimit }));
 
 const { closeDatabase, db } = await import("../../db");
 const { chats, chatTurns, collections, explanations, languages, lessonProgress, lessons, users, wordReviews, words } =
@@ -669,6 +673,79 @@ describe("lessons", () => {
       position: 1,
       textContent: "– Ik ben moe.\n\n– Hoi! Hoe gaat het?",
     });
+  });
+});
+
+describe("explanations in a chat", () => {
+  it("are about one of its messages", async () => {
+    const chat = await start();
+    claude.auto = "Dat is een eitje!";
+    await send(chat.id, "Is het moeilijk?");
+    await send(chat.id, "Echt?");
+    claude.auto = "Wat eet je?";
+    await send(chat.id, "Dag");
+    const [first, second] = (await read(chat.id)).turns;
+    const list = () => call<Explanation[]>("GET", `/explanations?chatId=${chat.id}`);
+    const explain = (body: object) =>
+      call<Explanation>("POST", "/explanations", { id: id(), chatId: chat.id, ...body });
+    expect(await list()).toEqual([]);
+
+    const selection = "een eitje";
+    claude.questions = [];
+    claude.answers = [{ explanation: "Very easy." }];
+    const saved = await explain({ turnId: first.id, selection, position: 7 });
+    expect(saved).toMatchObject({
+      selection,
+      turnId: first.id,
+      position: 7,
+      exchanges: [{ question: "", explanation: "Very easy." }],
+    });
+    const { text, instructions } = claude.questions[0];
+    expect(text).toContain("Learner: Is het moeilijk?\nPartner: Dat is een eitje!");
+    // Not what came after it
+    expect(text).not.toContain("Echt?");
+    expect(text).toContain(`<selected>${selection}</selected>`);
+    expect(instructions).toContain("Dutch");
+    // The conversation doesn't get to know
+    expect(claude.requests).toHaveLength(3);
+
+    // Only the same text in the same message was explained before
+    expect((await explain({ turnId: first.id, selection })).id).toBe(saved.id);
+    claude.answers = [{ explanation: "Again: easy." }];
+    const other = await explain({ turnId: second.id, selection });
+    expect(other.id).not.toBe(saved.id);
+
+    claude.answers = [{ explanation: "Little egg." }];
+    const more = await call<Explanation>("POST", `/explanations/${saved.id}/questions`, {
+      question: "Literally?",
+    });
+    expect(more.exchanges).toHaveLength(2);
+    expect(claude.questions.at(-1)!.text).toContain("You explained: Very easy.");
+    expect((await list()).map((e) => e.id)).toEqual([other.id, saved.id]);
+
+    await call("DELETE", `/explanations/${other.id}`);
+    expect((await list()).map((e) => e.id)).toEqual([saved.id]);
+
+    await call("DELETE", `/${chat.id}`);
+    expect(db.select().from(explanations).where(eq(explanations.chatId, chat.id)).all()).toEqual([]);
+  });
+
+  it("need a message, of the user's own chat", async () => {
+    const chat = await start();
+    await send(chat.id, "Hoi");
+    const [turn] = (await read(chat.id)).turns;
+    const body = { id: id(), chatId: chat.id, turnId: turn.id, selection: "Hoi" };
+    expect((await request("POST", "/explanations", { ...body, turnId: undefined })).status).toBe(400);
+    expect((await request("POST", "/explanations", { ...body, turnId: id() })).status).toBe(404);
+
+    claude.answers = [{ explanation: "Hi." }];
+    await call("POST", "/explanations", body);
+    const stranger = db.select().from(users).where(eq(users.username, "stranger")).get()!;
+    db.update(chats).set({ userId: stranger.id }).where(eq(chats.id, chat.id)).run();
+    expect((await request("GET", `/explanations?chatId=${chat.id}`)).status).toBe(404);
+    expect((await request("POST", "/explanations", { ...body, id: id() })).status).toBe(404);
+    expect((await request("POST", `/explanations/${body.id}/questions`, { question: "?" })).status).toBe(404);
+    expect((await request("DELETE", `/explanations/${body.id}`)).status).toBe(404);
   });
 });
 

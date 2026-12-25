@@ -12,19 +12,22 @@ export interface Thread extends Omit<Explanation, "exchanges"> {
   deleted?: boolean;
 }
 
-/** What Claude explained about a lesson */
-export function useExplanations(lessonId: string, enabled: boolean) {
+/** What Claude explained about a lesson or a chat. In a chat, always give the `turnId`. */
+export function useExplanations(
+  about: { lessonId: string } | { chatId: string },
+  enabled: boolean,
+) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const queryKey = ["explanations", lessonId];
+  const queryKey = ["explanations", about];
   const { data: saved, isError } = useQuery({
     queryKey,
     queryFn: async () =>
-      (await apiFetch<{ data: Explanation[] }>(`/chats/explanations?lessonId=${lessonId}`)).data,
+      (await apiFetch<{ data: Explanation[] }>(`/chats/explanations?${new URLSearchParams(about)}`)).data,
     enabled,
   });
 
-  /** Those that changed here since the lesson was opened. They replace the saved ones. */
+  /** Those that changed here since the page was opened. They replace the saved ones. */
   const [changed, setChanged] = useState<Thread[]>([]);
   /** The one that is open. Undefined for the newest one. */
   const [openId, setOpenId] = useState<string | null>();
@@ -37,12 +40,12 @@ export function useExplanations(lessonId: string, enabled: boolean) {
 
   const put = (thread: Thread, replaces = thread.id) =>
     setChanged((prev) => [thread, ...prev.filter((t) => t.id !== thread.id && t.id !== replaces)]);
-  // For the next time that the lesson is opened
+  // For the next time that the page is opened
   const reload = () => void queryClient.invalidateQueries({ queryKey });
 
   /** False if there's no answer. Then the question isn't kept either. */
   const send = async (thread: Thread, question: string): Promise<boolean> => {
-    const { id, selection, position, exchanges } = thread;
+    const { id, selection, turnId, position, exchanges } = thread;
     put({ ...thread, exchanges: [...exchanges, { question, explanation: null }] });
     try {
       const { data } =
@@ -53,7 +56,14 @@ export function useExplanations(lessonId: string, enabled: boolean) {
             })
           : await apiFetch<{ data: Explanation }>("/chats/explanations", {
               method: "POST",
-              body: JSON.stringify({ id, lessonId, selection, position, question }),
+              body: JSON.stringify({
+                id,
+                ...about,
+                turnId: turnId ?? undefined,
+                selection,
+                position,
+                question,
+              }),
             });
       put(data, id);
       // Another one, if this was explained before on another device
@@ -69,11 +79,16 @@ export function useExplanations(lessonId: string, enabled: boolean) {
     }
   };
 
-  const start = (selection: string, question: string, position: number) => {
+  const start = (
+    selection: string,
+    question: string,
+    position: number,
+    turnId: string | null,
+  ) => {
     const id = randomId();
     setOpenId(id);
     return send(
-      { id, selection, position, exchanges: [], createdAt: new Date().toISOString() },
+      { id, selection, turnId, position, exchanges: [], createdAt: new Date().toISOString() },
       question,
     );
   };
@@ -100,12 +115,15 @@ export function useExplanations(lessonId: string, enabled: boolean) {
     openId: openId === undefined ? threads.find((t) => !t.deleted)?.id : openId,
     setOpenId,
     /** Shows what was explained before, if it's the same text */
-    explain: (selection: string, position: number) => {
-      const known = threads.find((t) => !t.deleted && t.selection === selection);
+    explain: (selection: string, position: number, turnId: string | null = null) => {
+      const known = threads.find(
+        (t) => !t.deleted && t.selection === selection && t.turnId === turnId,
+      );
       if (known) setOpenId(known.id);
-      else void start(selection, "", position);
+      else void start(selection, "", position, turnId);
     },
-    ask: (question: string, position: number) => start("", question, position),
+    ask: (question: string, position: number, turnId: string | null = null) =>
+      start("", question, position, turnId),
     reply: send,
     setDeleted,
   };

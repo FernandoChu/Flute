@@ -4,7 +4,7 @@ import type { Correction, SuggestedReply } from "shared";
 import { db } from "../../db.js";
 import { chatTurns, collections, languages, lessons } from "../../schema.js";
 import { AppError } from "../../middleware/errorHandler.js";
-import { getTurn, getTurns, type ChatRow, type TurnRow } from "./chat.service.js";
+import { getChat, getTurn, getTurns, type ChatRow, type TurnRow } from "./chat.service.js";
 import {
   correctionInstructions,
   explanationInstructions,
@@ -79,13 +79,15 @@ export async function simplify(chat: ChatRow, turnId: string): Promise<string> {
 
 const CONTEXT_TURNS = 8;
 
+const asDialogue = (turn: TurnRow, text: string) =>
+  [text && `Learner: ${text}`, turn.reply && `Partner: ${turn.reply}`].filter(Boolean).join("\n");
+
 export async function suggestReplies(chat: ChatRow): Promise<SuggestedReply[]> {
   const turns = getTurns(chat.id).slice(-CONTEXT_TURNS);
   if (!turns.at(-1)?.reply) throw new AppError("There's nothing to answer yet.", 400);
   // Without the user's mistakes, or the suggestions would repeat them
-  const written = (t: TurnRow) => t.correction?.corrected ?? t.text;
   const conversation = turns
-    .map((t) => [t.text && `Learner: ${written(t)}`, t.reply && `Partner: ${t.reply}`].filter(Boolean).join("\n"))
+    .map((t) => asDialogue(t, t.correction?.corrected ?? t.text))
     .join("\n");
   const { replies } = await getProvider(chat.userId).ask({
     model: chat.settings.model,
@@ -102,27 +104,20 @@ export async function suggestReplies(chat: ChatRow): Promise<SuggestedReply[]> {
   return replies.slice(0, 2);
 }
 
+/** What an explanation is about */
+export type Place = { lessonId: string } | { chatId: string; turnId: string };
+
+type Reader = {
+  id: string;
+  nativeLanguageId: number | null;
+  model: ChatRow["settings"]["model"];
+};
+
 /** How much of the lesson around the selection Claude gets */
 const AROUND = 1_500;
 
-/** Explain a part of a lesson, answer a question about it, or both */
-export async function explain(
-  user: { id: string; nativeLanguageId: number | null; model: ChatRow["settings"]["model"] },
-  {
-    lessonId,
-    selection,
-    question,
-    position,
-    earlier,
-  }: {
-    lessonId: string;
-    selection: string;
-    question: string;
-    position: number;
-    /** Set when they ask more about an explanation */
-    earlier: { question: string; explanation: string }[];
-  },
-): Promise<string> {
+/** The part of a lesson that they are reading */
+function readLesson(user: Reader, lessonId: string, selection: string, position: number) {
   const lesson = db
     .select({
       title: lessons.title,
@@ -145,12 +140,61 @@ export async function explain(
   const found = selection ? lesson.text.indexOf(selection, Math.max(0, position - AROUND)) : -1;
   const middle = found >= 0 ? found : position;
   const excerpt = lesson.text.slice(Math.max(0, middle - AROUND), middle + AROUND);
-
-  const { explanation } = await getProvider(user.id).ask({
+  return {
     model: user.model,
-    instructions: explanationInstructions(lesson.language, native.name),
+    instructions: explanationInstructions(lesson.language, native.name, "text"),
+    text: `<text title="${lesson.title}">\n${excerpt}\n</text>`,
+  };
+}
+
+/** A message in a chat, and what was said before it */
+function readMessage(user: Reader, chatId: string, turnId: string) {
+  const chat = getChat(user.id, chatId);
+  const turn = getTurn(chatId, turnId);
+  const turns = getTurns(chatId).filter((t) => t.position <= turn.position);
+  const conversation = turns
+    .slice(-CONTEXT_TURNS)
+    .map((t) => asDialogue(t, t.text))
+    .join("\n");
+  return {
+    model: chat.settings.model,
+    instructions: explanationInstructions(chat.language.name, chat.nativeLanguage.name, "chat"),
     text: [
-      `<text title="${lesson.title}">\n${excerpt}\n</text>`,
+      chat.scenario && `<situation>${chat.scenario}</situation>`,
+      `<conversation>\n${conversation}\n</conversation>`,
+      turn.simpler && `<last-message-in-simpler-words>${turn.simpler}</last-message-in-simpler-words>`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
+/** Explain a part of a lesson or chat, answer a question about it, or both */
+export async function explain(
+  user: Reader,
+  place: Place,
+  {
+    selection,
+    question,
+    position,
+    earlier,
+  }: {
+    selection: string;
+    question: string;
+    position: number;
+    /** Set when they ask more about an explanation */
+    earlier: { question: string; explanation: string }[];
+  },
+): Promise<string> {
+  const { model, instructions, text } =
+    "chatId" in place
+      ? readMessage(user, place.chatId, place.turnId)
+      : readLesson(user, place.lessonId, selection, position);
+  const { explanation } = await getProvider(user.id).ask({
+    model,
+    instructions,
+    text: [
+      text,
       selection && `<selected>${selection}</selected>`,
       earlier.length > 0 &&
         `<earlier>\n${earlier

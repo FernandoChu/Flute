@@ -67,7 +67,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 - **Reading appearance**: `ReadingAppearance` has the settings that all lessons share (`useReaderSettings`), for the reader and the settings page. What concerns one lesson goes in the menu next to its title
 - **Fonts**: from `@fontsource-variable` packages, imported in `main.tsx`, so that nothing is loaded from other servers
 - **Selecting words**: `useInteractiveText` (`components/reader/InteractiveText.tsx`) has all of it, for the reader and chats. Each answer in a chat is a `data-text-block`, which selections can't leave, and its tokens have positions that no other text on the page has
-- **Explanations**: `useExplanations` has what Claude explained about a lesson, and the questions after that, for `LessonPanel`. The server saves them (`explanations.service.ts`); deleted ones are kept for a day, to undo it. On wide screens the panel is `docked`: the page has to leave `--docked-panel` free on the right
+- **Explanations**: `useExplanations` has what Claude explained about a lesson or a chat, and the questions after that, for `ExplanationsPanel`. The server saves them (`explanations.service.ts`), with the lesson, or with the chat and the message; `lib/place.ts` finds and shows the text they are about; deleted ones are kept for a day, to undo it. On wide screens the panel is `docked`: the page has to leave `--docked-panel` free on the right
 - **Chat**: `useChat` has the open conversation, and follows answers while they are written. `useChatStatus` tells whether this account can chat; hide everything about it otherwise
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`

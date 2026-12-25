@@ -32,7 +32,7 @@ function QuestionField({
   );
 }
 
-export const LESSON_PANEL_ID = "lesson-panel";
+export const EXPLANATIONS_PANEL_ID = "explanations-panel";
 
 const quietButton =
   "tap cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink-soft hover:text-ink";
@@ -162,8 +162,9 @@ function ThreadView({
   );
 }
 
-/** Help with a lesson from Claude, next to it */
-export default function LessonPanel({
+/** Help with a lesson or chat from Claude, next to it */
+export default function ExplanationsPanel({
+  about,
   title,
   explanations,
   selected,
@@ -174,7 +175,8 @@ export default function LessonPanel({
   openerRef,
   onClose,
 }: {
-  /** Of the lesson */
+  about: "chapter" | "chat";
+  /** Of the lesson or chat */
   title: string;
   explanations: ReturnType<typeof useExplanations>;
   /** The selected word or phrase */
@@ -184,7 +186,7 @@ export default function LessonPanel({
   /** Show what a thread is about in the text */
   onShow: (thread: Thread) => void;
   back?: { label: string; onClick: () => void };
-  openerRef: RefObject<HTMLElement | null>;
+  openerRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const { threads, loaded, failed, openId, setOpenId, reply, setDeleted } = explanations;
@@ -194,12 +196,12 @@ export default function LessonPanel({
 
   return (
     <SidePanel
-      id={LESSON_PANEL_ID}
-      label="About this chapter"
+      id={EXPLANATIONS_PANEL_ID}
+      label={`About this ${about}`}
       title={
         <div className="min-w-0">
           <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
-            About this chapter
+            About this {about}
           </h2>
           <div className="sans mt-0.5 truncate text-[13px] text-ink-soft">{title}</div>
         </div>
@@ -230,7 +232,11 @@ export default function LessonPanel({
             )}
           </div>
         )}
-        <QuestionField onAsk={onAsk} placeholder="Ask about this page…" label="Your question" />
+        <QuestionField
+          onAsk={onAsk}
+          placeholder={about === "chat" ? "Ask about this chat…" : "Ask about this page…"}
+          label="Your question"
+        />
         <div className="mt-4">
           {threads.map((thread) => (
             <ThreadView
@@ -251,7 +257,7 @@ export default function LessonPanel({
           {(failed || (loaded && threads.length === 0)) && (
             <p className="m-0 border-t border-rule pt-3 text-ink-faint">
               {!failed
-                ? "No explanations yet for this chapter."
+                ? `No explanations yet for this ${about}.`
                 : offline
                   ? "Your explanations are there again when you're online."
                   : "Couldn't load your explanations."}

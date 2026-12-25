@@ -217,12 +217,14 @@ export const CHAT_LIMITS = {
   image: 3_000_000,
 } as const;
 
-/** Something in a lesson that Claude explained, and what was asked after that */
+/** Something in a lesson or a chat that Claude explained, and what was asked after that */
 export interface Explanation {
   id: string;
   /** Empty if it started with a question */
   selection: string;
-  /** Where that is in the lesson, in characters */
+  /** The message that it's in. Null in lessons. */
+  turnId: string | null;
+  /** Where that is in the lesson or message, in characters */
   position: number;
   /** The first question is empty if there's a selection */
   exchanges: { question: string; explanation: string }[];

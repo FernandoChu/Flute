@@ -12,6 +12,17 @@ import { formatReset } from "./PlanUsage";
 /** Tokens need a position that no other text on the page has */
 const TOKENS_PER_TEXT = 10_000;
 
+/** The position of the first token in a reply, or in its simpler version */
+export const tokenOffsetOf = (index: number, simpler: boolean) =>
+  (index * 2 + (simpler ? 1 : 0)) * TOKENS_PER_TEXT;
+
+/** Which text a token is in, and its position there */
+export const findText = (tokenIdx: number) => ({
+  index: Math.floor(tokenIdx / TOKENS_PER_TEXT / 2),
+  simpler: Math.floor(tokenIdx / TOKENS_PER_TEXT) % 2 === 1,
+  token: tokenIdx % TOKENS_PER_TEXT,
+});
+
 const small =
   "sans tap inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] text-ink-faint hover:text-ink aria-expanded:text-ink disabled:cursor-default disabled:opacity-60";
 
@@ -166,7 +177,7 @@ export default function Turn({
               )}
             </div>
           ) : (
-            readable(turn.reply, index * 2 * TOKENS_PER_TEXT)
+            readable(turn.reply, tokenOffsetOf(index, false))
           )}
           {!running && (
             <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 max-sm:gap-x-4">
@@ -229,7 +240,7 @@ export default function Turn({
               <div className="mono mb-1 text-[10px] uppercase tracking-[0.14em] text-ink-faint">
                 More simply
               </div>
-              {readable(turn.simpler, (index * 2 + 1) * TOKENS_PER_TEXT)}
+              {readable(turn.simpler, tokenOffsetOf(index, true))}
             </div>
           )}
         </div>

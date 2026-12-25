@@ -311,15 +311,16 @@ export const chatTurns = sqliteTable(
   ],
 );
 
-/** What Claude explained about a lesson */
+/** What Claude explained about a lesson, or about a message in a chat */
 export const explanations = sqliteTable(
   "explanations",
   {
     /** Chosen by the browser, so that asking twice adds it once */
     id: text("id").primaryKey(),
-    lessonId: text("lesson_id")
-      .notNull()
-      .references(() => lessons.id, CASCADE),
+    /** Either this, or the chat and the message */
+    lessonId: text("lesson_id").references(() => lessons.id, CASCADE),
+    chatId: text("chat_id").references(() => chats.id, CASCADE),
+    turnId: text("turn_id"),
     /** Also when the lesson doesn't have this text anymore */
     selection: text("selection").notNull(),
     position: integer("position").notNull(),
@@ -328,5 +329,8 @@ export const explanations = sqliteTable(
     deletedAt: timestamp("deleted_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("explanations_lesson_id_idx").on(t.lessonId)],
+  (t) => [
+    index("explanations_lesson_id_idx").on(t.lessonId),
+    index("explanations_chat_id_idx").on(t.chatId),
+  ],
 );

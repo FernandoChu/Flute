@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import ReadingAppearance, { ReadingAppearanceTitle } from "../ReadingAppearance";
 import SidePanel from "../SidePanel";
-import { LESSON_PANEL_ID } from "./LessonPanel";
+import { EXPLANATIONS_PANEL_ID } from "./ExplanationsPanel";
 import { CHAT_ICON } from "../NavBar";
 import { useShortcut } from "../../hooks/useKeybindings";
 
@@ -91,7 +91,7 @@ export default function ReadingControls({
                     : "About this chapter"
                 }
                 aria-expanded={about.open}
-                aria-controls={LESSON_PANEL_ID}
+                aria-controls={EXPLANATIONS_PANEL_ID}
                 className={`${topButton} ${about.open ? "bg-paper-sunk" : "bg-transparent"}`}
               >
                 <Icon d={CHAT_ICON} />
@@ -134,7 +134,7 @@ export default function ReadingControls({
             <button
               onClick={about.onToggle}
               aria-expanded={about.open}
-              aria-controls={LESSON_PANEL_ID}
+              aria-controls={EXPLANATIONS_PANEL_ID}
               className={`${barItem} ${about.open ? "font-semibold text-accent!" : ""}`}
             >
               <Icon d={CHAT_ICON} />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
+  CHAT_LIMITS,
   extractSentence,
   mapWordsToSentences,
   type Chat,
@@ -13,19 +14,22 @@ import Composer from "../components/chat/Composer";
 import PlanUsage from "../components/chat/PlanUsage";
 import Recap from "../components/chat/Recap";
 import SaveLessonDialog from "../components/chat/SaveLessonDialog";
-import Turn from "../components/chat/Turn";
+import Turn, { findText, tokenOffsetOf } from "../components/chat/Turn";
 import Menu from "../components/Menu";
 import OfflineNotice from "../components/OfflineNotice";
 import RenameModal from "../components/RenameModal";
 import SidePanel from "../components/SidePanel";
+import ExplanationsPanel from "../components/reader/ExplanationsPanel";
 import { useInteractiveText } from "../components/reader/InteractiveText";
 import { useToast } from "../components/Toast";
 import { useChat } from "../hooks/useChat";
 import { useChatStatus } from "../hooks/useChatStatus";
+import { useExplanations, type Thread } from "../hooks/useExplanations";
 import { FONT_FAMILY_FOR_BODY_FONT, useReaderSettings } from "../hooks/useReaderSettings";
 import { apiFetch, isOfflineError } from "../lib/api";
 import { useDraft, type Message } from "../lib/chat-draft";
 import { useIsOffline } from "../lib/offline/connection";
+import { findPlace, showPlace, startOfToken } from "../lib/place";
 
 const eyebrow = "mono text-[10px] uppercase tracking-[0.14em] text-ink-faint";
 
@@ -54,7 +58,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const { usage } = useChatStatus();
+  const { usage, enabled: canChat } = useChatStatus();
   const offline = useIsOffline();
   const { settings: reader } = useReaderSettings();
   const [text, setText] = useDraft(chatId);
@@ -63,6 +67,8 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   const [showOptions, setShowOptions] = useState(false);
   const [showSave, setShowSave] = useState(false);
   const [showRename, setShowRename] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const showExplanations = explaining && canChat;
   const textRef = useRef<HTMLDivElement>(null);
   const onError = (err: Error) => toast(err.message, "error");
 
@@ -94,7 +100,48 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
     sourceLang: chat?.language.code,
     targetLang: chat?.nativeLanguage.code,
     findSentence,
+    onExplain: canChat ? (text, tokenIdx) => explainSelected(text, tokenIdx) : undefined,
   });
+
+  const explanations = useExplanations({ chatId }, showExplanations);
+  /** A part of a message to show, once the panel is there */
+  const [place, setPlace] = useState<{
+    text: string;
+    tokenOffset: number;
+    position: number;
+    length: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (place) showPlace(textRef.current, place.text, place.tokenOffset, place);
+  }, [place]);
+  const explainSelected = (selected: string, tokenIdx: number) => {
+    const { index, simpler, token } = findText(tokenIdx);
+    const turn = turns?.[index];
+    const text = simpler ? turn?.simpler : turn?.reply;
+    if (!turn || !text) return;
+    const selection = selected.trim().slice(0, CHAT_LIMITS.selection);
+    const position = startOfToken(text, token);
+    words.closeSelection();
+    setExplaining(true);
+    explanations.explain(selection, position, turn.id);
+    setPlace({
+      text,
+      tokenOffset: tokenOffsetOf(index, simpler),
+      position,
+      length: selection.length,
+    });
+  };
+  const showThread = ({ selection, turnId, position }: Thread) => {
+    const index = turns?.findIndex((t) => t.id === turnId) ?? -1;
+    if (!selection || !turns || index < 0) return;
+    for (const simpler of [false, true]) {
+      const text = simpler ? turns[index].simpler : turns[index].reply;
+      const at = text ? findPlace(text, selection, position) : null;
+      if (!text || at === null) continue;
+      const tokenOffset = tokenOffsetOf(index, simpler);
+      return setPlace({ text, tokenOffset, position: at, length: selection.length });
+    }
+  };
 
   const goToEnd = useStayAtEnd(turns);
   const { closeSelection } = words;
@@ -186,6 +233,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
 
   const canFinish = !chat.finished && !running && turns.some((t) => t.text || t.imageUrl);
   const canSave = !running && turns.some((t) => t.reply);
+  const answered = turns.findLast((t) => t.reply && t.state !== "running");
   const options = (
     <ChatOptions
       settings={chat.settings}
@@ -197,227 +245,261 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   );
 
   return (
-    <div
-      className="relative z-[1] mx-auto grid w-full max-w-[1100px] grid-cols-[minmax(0,1fr)_280px] gap-12 px-12 max-lg:grid-cols-1 max-sm:px-5"
-      data-status-viz={reader.statusViz}
-    >
-      <div className="flex min-h-[calc(100dvh-58px)] min-w-0 flex-col max-sm:min-h-[calc(100dvh-env(safe-area-inset-top))]">
-        {/* On phones it stays in view, because there is no navigation bar */}
-        <div className="pb-5 pt-7 max-sm:sticky max-sm:top-[env(safe-area-inset-top)] max-sm:z-30 max-sm:-mx-5 max-sm:border-b max-sm:border-rule max-sm:bg-paper max-sm:px-3 max-sm:py-1.5">
-          <div className={`${eyebrow} mb-2.5 flex flex-wrap items-center gap-2.5 max-sm:hidden`}>
-            <Link href="/chat" className="tap text-ink-faint no-underline">
-              Chats
-            </Link>
-            <span>·</span>
-            <span>{chat.language.name}</span>
-            {chat.lesson && (
-              <>
-                <span>·</span>
-                <Link
-                  href={`/reader/${chat.lesson.id}`}
-                  className="tap text-ink-faint no-underline"
-                >
-                  {chat.lesson.title}
-                </Link>
-              </>
-            )}
-          </div>
-          <div className="flex items-start gap-3 max-sm:items-center max-sm:gap-1">
-            <Link
-              href="/chat"
-              aria-label="Chats"
-              className="flex h-10 w-10 shrink-0 items-center justify-center text-[20px] leading-none text-ink no-underline sm:hidden"
-            >
-              ←
-            </Link>
-            <h1 className="display m-0 min-w-0 flex-1 text-[30px] font-medium leading-[1.15] tracking-[-0.02em]! text-ink max-sm:truncate max-sm:text-[17px]">
-              {chat.title}
-            </h1>
-            <div className="mt-1 max-sm:mt-0">
-              <Menu
-                label="Chat menu"
-                items={[
-                  { label: "Chat settings", onClick: () => setShowOptions(true) },
-                  { label: "Rename", onClick: () => setShowRename(true) },
-                  "sep",
-                  {
-                    label: "Save as chapter…",
-                    disabled: !canSave,
-                    onClick: () => setShowSave(true),
-                  },
-                  {
-                    label: "Finish chat",
-                    disabled: !canFinish,
-                    onClick: () => finish.mutate(),
-                  },
-                  "sep",
-                  {
-                    label: "Delete chat",
-                    danger: true,
-                    onClick: () => {
-                      if (confirm("Delete this chat? This cannot be undone.")) remove.mutate();
-                    },
-                  },
-                ]}
-              />
-            </div>
-          </div>
-          {chat.scenario && (
-            <p className="m-0 mt-2 text-[14px] italic text-ink-soft max-sm:hidden">
-              {chat.scenario}
-            </p>
-          )}
-        </div>
-
-        <div ref={textRef} className="flex flex-1 flex-col gap-8 pb-8 pt-4 text-ink">
-          {turns.length === 0 && (
-            <p className="m-0 text-ink-faint">
-              Write in {chat.language.name}, or in {chat.nativeLanguage.name} if you're stuck.
-            </p>
-          )}
-          {turns.map((turn, i) => (
-            <Turn
-              key={turn.id}
-              chat={chat}
-              turn={turn}
-              index={i}
-              textStyle={textStyle}
-              textProps={words.textProps}
-              markKnown={words.wordsLoaded ? words.markKnown : undefined}
-              onPlay={words.play}
-              onEdit={editTurn}
-              onRetry={retry}
-              onTakeBack={takeBack}
-            />
-          ))}
-          {chat.finished && (
-            <Recap
-              // Its words and corrections can change while it's open
-              key={turns.length}
-              chatId={chatId}
-              onSaveLesson={() => setShowSave(true)}
-            />
-          )}
-        </div>
-
-        <div className="chat-composer before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-paper max-sm:before:hidden sticky bottom-0 z-20 -mx-1 bg-paper px-1 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 max-sm:-mx-5 max-sm:border-t max-sm:border-rule max-sm:px-5 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] max-sm:pt-3">
-          {last?.reply && !running && !chat.finished && (
-            <div className="mb-2">
-              {suggestions ? (
-                <div className="flex flex-col gap-2">
-                  {suggestions.map((s) => (
-                    <button
-                      key={s.text}
-                      onClick={() => {
-                        setText(s.text);
-                        setSuggestions(null);
-                      }}
-                      className="cursor-pointer rounded-[10px] border border-rule bg-paper-deep px-4 py-2.5 text-left text-[15px] leading-[1.4] text-ink hover:border-ink-ghost"
-                    >
-                      {s.text}
-                      <span className="mt-0.5 block text-[13px] italic text-ink-faint">
-                        {s.translation}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                !text && (
-                  <button
-                    onClick={() => suggest.mutate()}
-                    disabled={suggest.isPending || offline}
-                    className="btn btn-ghost -ml-3.5 text-ink-soft!"
+    // Room for the panel: next to this, or below it to still see what it's about
+    <div className={showExplanations ? "max-lg:pb-[52dvh] lg:pr-[var(--docked-panel)]" : ""}>
+      <div
+        className={`relative z-[1] mx-auto grid w-full gap-12 px-12 max-sm:px-5 ${
+          showExplanations
+            ? "max-w-[772px] grid-cols-1"
+            : "max-w-[1100px] grid-cols-[minmax(0,1fr)_280px] max-lg:grid-cols-1"
+        }`}
+        data-status-viz={reader.statusViz}
+      >
+        <div className="flex min-h-[calc(100dvh-58px)] min-w-0 flex-col max-sm:min-h-[calc(100dvh-env(safe-area-inset-top))]">
+          {/* On phones it stays in view, because there is no navigation bar */}
+          <div className="pb-5 pt-7 max-sm:sticky max-sm:top-[env(safe-area-inset-top)] max-sm:z-30 max-sm:-mx-5 max-sm:border-b max-sm:border-rule max-sm:bg-paper max-sm:px-3 max-sm:py-1.5">
+            <div className={`${eyebrow} mb-2.5 flex flex-wrap items-center gap-2.5 max-sm:hidden`}>
+              <Link href="/chat" className="tap text-ink-faint no-underline">
+                Chats
+              </Link>
+              <span>·</span>
+              <span>{chat.language.name}</span>
+              {chat.lesson && (
+                <>
+                  <span>·</span>
+                  <Link
+                    href={`/reader/${chat.lesson.id}`}
+                    className="tap text-ink-faint no-underline"
                   >
-                    {suggest.isPending ? "Thinking of replies…" : "Help me reply"}
-                  </button>
-                )
+                    {chat.lesson.title}
+                  </Link>
+                </>
               )}
             </div>
-          )}
-          <Composer
-            text={text}
-            onTextChange={setText}
-            picture={picture}
-            onPictureChange={setPicture}
-            onSend={say}
-            onStop={running ? () => stop(last) : undefined}
-            // It isn't on the server, so what comes next couldn't refer to it
-            busy={last?.error?.code === "OFFLINE"}
-            placeholder={`Write in ${chat.language.name}…`}
-            autoFocus
-          />
-        </div>
-      </div>
-
-      <aside className="max-lg:hidden">
-        <div className="nice-scroll sticky top-[82px] mt-7 max-h-[calc(100dvh-98px)] overflow-y-auto rounded-xl border border-rule bg-paper-deep p-[18px]">
-          <h2 className="display m-0 mb-3.5 text-[20px] font-medium leading-tight text-ink">
-            This chat
-          </h2>
-          {options}
-          {(usage?.fiveHour || usage?.sevenDay) && (
-            <div className="mt-[18px] border-t border-rule pt-3.5">
-              <div className="sans mb-2.5 text-[13px] text-ink-soft">Claude plan</div>
-              <PlanUsage usage={usage} />
+            <div className="flex items-start gap-3 max-sm:items-center max-sm:gap-1">
+              <Link
+                href="/chat"
+                aria-label="Chats"
+                className="flex h-10 w-10 shrink-0 items-center justify-center text-[20px] leading-none text-ink no-underline sm:hidden"
+              >
+                ←
+              </Link>
+              <h1 className="display m-0 min-w-0 flex-1 text-[30px] font-medium leading-[1.15] tracking-[-0.02em]! text-ink max-sm:truncate max-sm:text-[17px]">
+                {chat.title}
+              </h1>
+              <div className="mt-1 max-sm:mt-0">
+                <Menu
+                  label="Chat menu"
+                  items={[
+                    { label: "Chat settings", onClick: () => setShowOptions(true) },
+                    { label: "Rename", onClick: () => setShowRename(true) },
+                    ...(canChat
+                      ? [
+                          {
+                            label: "Explanations",
+                            disabled: !answered,
+                            onClick: () => setExplaining(true),
+                          },
+                        ]
+                      : []),
+                    "sep",
+                    {
+                      label: "Save as chapter…",
+                      disabled: !canSave,
+                      onClick: () => setShowSave(true),
+                    },
+                    {
+                      label: "Finish chat",
+                      disabled: !canFinish,
+                      onClick: () => finish.mutate(),
+                    },
+                    "sep",
+                    {
+                      label: "Delete chat",
+                      danger: true,
+                      onClick: () => {
+                        if (confirm("Delete this chat? This cannot be undone.")) remove.mutate();
+                      },
+                    },
+                  ]}
+                />
+              </div>
             </div>
-          )}
-          <div className="mt-[18px] flex flex-col gap-2 border-t border-rule pt-3.5">
-            <button onClick={() => setShowSave(true)} disabled={!canSave} className="btn">
-              Save as chapter
-            </button>
-            <button
-              onClick={() => finish.mutate()}
-              disabled={!canFinish || finish.isPending}
-              className="btn"
-            >
-              Finish chat
-            </button>
+            {chat.scenario && (
+              <p className="m-0 mt-2 text-[14px] italic text-ink-soft max-sm:hidden">
+                {chat.scenario}
+              </p>
+            )}
+          </div>
+
+          <div ref={textRef} className="flex flex-1 flex-col gap-8 pb-8 pt-4 text-ink">
+            {turns.length === 0 && (
+              <p className="m-0 text-ink-faint">
+                Write in {chat.language.name}, or in {chat.nativeLanguage.name} if you're stuck.
+              </p>
+            )}
+            {turns.map((turn, i) => (
+              <Turn
+                key={turn.id}
+                chat={chat}
+                turn={turn}
+                index={i}
+                textStyle={textStyle}
+                textProps={words.textProps}
+                markKnown={words.wordsLoaded ? words.markKnown : undefined}
+                onPlay={words.play}
+                onEdit={editTurn}
+                onRetry={retry}
+                onTakeBack={takeBack}
+              />
+            ))}
+            {chat.finished && (
+              <Recap
+                // Its words and corrections can change while it's open
+                key={turns.length}
+                chatId={chatId}
+                onSaveLesson={() => setShowSave(true)}
+              />
+            )}
+          </div>
+
+          <div className="chat-composer before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-paper max-sm:before:hidden sticky bottom-0 z-20 -mx-1 bg-paper px-1 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 max-sm:-mx-5 max-sm:border-t max-sm:border-rule max-sm:px-5 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] max-sm:pt-3">
+            {last?.reply && !running && !chat.finished && (
+              <div className="mb-2">
+                {suggestions ? (
+                  <div className="flex flex-col gap-2">
+                    {suggestions.map((s) => (
+                      <button
+                        key={s.text}
+                        onClick={() => {
+                          setText(s.text);
+                          setSuggestions(null);
+                        }}
+                        className="cursor-pointer rounded-[10px] border border-rule bg-paper-deep px-4 py-2.5 text-left text-[15px] leading-[1.4] text-ink hover:border-ink-ghost"
+                      >
+                        {s.text}
+                        <span className="mt-0.5 block text-[13px] italic text-ink-faint">
+                          {s.translation}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  !text && (
+                    <button
+                      onClick={() => suggest.mutate()}
+                      disabled={suggest.isPending || offline}
+                      className="btn btn-ghost -ml-3.5 text-ink-soft!"
+                    >
+                      {suggest.isPending ? "Thinking of replies…" : "Help me reply"}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+            <Composer
+              text={text}
+              onTextChange={setText}
+              picture={picture}
+              onPictureChange={setPicture}
+              onSend={say}
+              onStop={running ? () => stop(last) : undefined}
+              // It isn't on the server, so what comes next couldn't refer to it
+              busy={last?.error?.code === "OFFLINE"}
+              placeholder={`Write in ${chat.language.name}…`}
+              autoFocus
+            />
           </div>
         </div>
-      </aside>
 
-      {showOptions && (
-        <SidePanel
-          label="Chat settings"
-          title={
-            <div>
-              <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
-                Chat settings
+        {!showExplanations && (
+          <aside className="max-lg:hidden">
+            <div className="nice-scroll sticky top-[82px] mt-7 max-h-[calc(100dvh-98px)] overflow-y-auto rounded-xl border border-rule bg-paper-deep p-[18px]">
+              <h2 className="display m-0 mb-3.5 text-[20px] font-medium leading-tight text-ink">
+                This chat
               </h2>
-              <div className="sans mt-0.5 text-[13px] text-ink-soft">For this chat only</div>
+              {options}
+              {(usage?.fiveHour || usage?.sevenDay) && (
+                <div className="mt-[18px] border-t border-rule pt-3.5">
+                  <div className="sans mb-2.5 text-[13px] text-ink-soft">Claude plan</div>
+                  <PlanUsage usage={usage} />
+                </div>
+              )}
+              <div className="mt-[18px] flex flex-col gap-2 border-t border-rule pt-3.5">
+                <button onClick={() => setShowSave(true)} disabled={!canSave} className="btn">
+                  Save as chapter
+                </button>
+                <button
+                  onClick={() => finish.mutate()}
+                  disabled={!canFinish || finish.isPending}
+                  className="btn"
+                >
+                  Finish chat
+                </button>
+              </div>
             </div>
-          }
-          onClose={() => setShowOptions(false)}
-        >
-          {options}
-          {usage && (
-            <div className="mt-[18px] border-t border-rule pt-3.5">
-              <div className="sans mb-2.5 text-[13px] text-ink-soft">Claude plan</div>
-              <PlanUsage usage={usage} />
-            </div>
-          )}
-        </SidePanel>
-      )}
-      {showRename && (
-        <RenameModal
-          kind="chat"
-          current={chat.title}
-          pending={change.isPending}
-          onCancel={() => setShowRename(false)}
-          onSave={(title) => change.mutate({ title })}
-        />
-      )}
-      {showSave && (
-        <SaveLessonDialog
-          chat={chat}
-          onClose={() => setShowSave(false)}
-          onSaved={(lesson) => {
-            setShowSave(false);
-            navigate(`/reader/${lesson.id}`);
-          }}
-        />
-      )}
-      {words.popups}
+          </aside>
+        )}
+
+        {showOptions && (
+          <SidePanel
+            label="Chat settings"
+            title={
+              <div>
+                <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
+                  Chat settings
+                </h2>
+                <div className="sans mt-0.5 text-[13px] text-ink-soft">For this chat only</div>
+              </div>
+            }
+            onClose={() => setShowOptions(false)}
+          >
+            {options}
+            {usage && (
+              <div className="mt-[18px] border-t border-rule pt-3.5">
+                <div className="sans mb-2.5 text-[13px] text-ink-soft">Claude plan</div>
+                <PlanUsage usage={usage} />
+              </div>
+            )}
+          </SidePanel>
+        )}
+        {showRename && (
+          <RenameModal
+            kind="chat"
+            current={chat.title}
+            pending={change.isPending}
+            onCancel={() => setShowRename(false)}
+            onSave={(title) => change.mutate({ title })}
+          />
+        )}
+        {showSave && (
+          <SaveLessonDialog
+            chat={chat}
+            onClose={() => setShowSave(false)}
+            onSaved={(lesson) => {
+              setShowSave(false);
+              navigate(`/reader/${lesson.id}`);
+            }}
+          />
+        )}
+        {showExplanations && (
+          <ExplanationsPanel
+            about="chat"
+            title={chat.title}
+            explanations={explanations}
+            selected={words.selected?.text}
+            onExplain={() =>
+              words.selected && explainSelected(words.selected.text, words.selected.tokenIdx)
+            }
+            onAsk={async (question) =>
+              !!answered && explanations.ask(question, 0, answered.id)
+            }
+            onShow={showThread}
+            onClose={() => setExplaining(false)}
+          />
+        )}
+        {words.popups}
+      </div>
     </div>
   );
 }

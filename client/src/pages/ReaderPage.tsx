@@ -27,7 +27,7 @@ import TokenizedText from "../components/reader/TokenizedText";
 import { useInteractiveText } from "../components/reader/InteractiveText";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
-import LessonPanel from "../components/reader/LessonPanel";
+import ExplanationsPanel from "../components/reader/ExplanationsPanel";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
 import Menu, { type MenuItem } from "../components/Menu";
 import { TabBar } from "../components/NavBar";
@@ -52,22 +52,12 @@ import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useChatStatus } from "../hooks/useChatStatus";
 import { useExplanations, type Thread } from "../hooks/useExplanations";
 import { hasRoom } from "../components/SidePanel";
+import { findPlace, showPlace, startOfToken, TOP_BAR_PX } from "../lib/place";
 
 /** Words above this are behind the bar at the top */
-const TOP_BAR_PX = 58;
 
 /** Whether the panel about the lesson stays open next to the text */
 const ABOUT_OPEN_KEY = "lessonPanelOpen";
-
-/** Where a selected text is, given where it was. Null if it's gone. */
-function findPlace(text: string, selection: string, position: number): number | null {
-  // Not all of it: the spaces in a phrase can be different
-  if (text.startsWith(selection.split(/\s/)[0], position)) return position;
-  let nearest: number | null = null;
-  for (let at = text.indexOf(selection); at !== -1; at = text.indexOf(selection, at + 1))
-    if (nearest === null || Math.abs(at - position) < Math.abs(nearest - position)) nearest = at;
-  return nearest;
-}
 
 interface SiblingLesson {
   id: string;
@@ -442,7 +432,7 @@ export default function ReaderPage({
 
   const positionRef = useRef(position);
   positionRef.current = position;
-  const explanations = useExplanations(lessonId, showAbout);
+  const explanations = useExplanations({ lessonId }, showAbout);
 
   const findSentence = useCallback(
     (term: string) => extractSentence(page.text, term),
@@ -485,10 +475,9 @@ export default function ReaderPage({
   const explainSelected = (selected: string, tokenIdx: number) => {
     closeSelection();
     openAbout(true);
-    const before = tokenize(page.text).slice(0, tokenIdx - page.tokenOffset);
     explanations.explain(
       selected.trim().slice(0, CHAT_LIMITS.selection),
-      before.reduce((at, token) => at + token.text.length, page.start),
+      page.start + startOfToken(page.text, tokenIdx - page.tokenOffset),
     );
   };
 
@@ -523,23 +512,10 @@ export default function ReaderPage({
     const { position, length } = place;
     if (length === 0) return scrollToPosition(position);
 
-    const elements = textContainerRef.current?.querySelectorAll<HTMLElement>("[data-token-idx]");
-    let at = page.start;
-    const found = tokenize(page.text).flatMap(({ text }, i) => {
-      const start = at;
-      at += text.length;
-      return start < position + length && at > position ? (elements?.[i] ?? []) : [];
+    showPlace(textContainerRef.current, page.text, page.tokenOffset, {
+      position: position - page.start,
+      length,
     });
-    if (found.length === 0) return;
-    // In the middle of what the panel leaves free
-    const top = found[0].getBoundingClientRect().top;
-    const bottom = hasRoom()
-      ? window.innerHeight
-      : (document.querySelector("[role=dialog]")?.getBoundingClientRect().top ?? window.innerHeight);
-    if (top < TOP_BAR_PX + 20 || top > bottom - 60)
-      window.scrollBy({ top: top - (TOP_BAR_PX + bottom) / 2, behavior: "instant" });
-    for (const element of found) element.classList.add("place-found");
-    setTimeout(() => found.forEach((element) => element.classList.remove("place-found")), 2000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, currentPage]);
 
@@ -703,7 +679,8 @@ export default function ReaderPage({
         }
       />
       {showAbout && (
-        <LessonPanel
+        <ExplanationsPanel
+          about="chapter"
           title={lessonData.title}
           explanations={explanations}
           selected={text.selected?.text}
