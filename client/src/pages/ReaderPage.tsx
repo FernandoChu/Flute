@@ -587,11 +587,10 @@ export default function ReaderPage({
   turnPage.current = { previous: handlePrevPage, next: handleNextPage };
 
   const wordCount = useMemo(() => {
-    if (!page?.text) return 0;
     let n = 0;
-    for (const t of tokenize(page.text)) if (t.isWord) n++;
+    for (const t of tokenize(fullText)) if (t.isWord) n++;
     return n;
-  }, [page?.text]);
+  }, [fullText]);
 
   if (!lesson?.data) {
     return (
