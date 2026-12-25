@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import helmet from "helmet";
 import morgan from "morgan";
+import { clientFiles } from "./client-files.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import authRoutes from "./routes/auth.js";
 import collectionRoutes from "./routes/collections.js";
@@ -62,19 +63,7 @@ app.use("/api", (_req, res) => {
 
 // Serve client build in production
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const clientDist = path.join(__dirname, "../../client/dist");
-// Scripts, styles and fonts have a hash in their name, so they never change
-app.use(
-  "/assets",
-  express.static(path.join(clientDist, "assets"), {
-    immutable: true,
-    maxAge: "1y",
-  }),
-);
-app.use(express.static(clientDist));
-app.get("*", (_req, res, _next) => {
-  res.sendFile(path.join(clientDist, "index.html"));
-});
+app.use(clientFiles(path.join(__dirname, "../../client/dist")));
 
 // Global error handler
 app.use(errorHandler);
