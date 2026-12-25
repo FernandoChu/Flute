@@ -92,7 +92,9 @@ What you write, your pictures, and the lesson you talk about are sent to Anthrop
 
 ### On your phone
 
-Open Flute in the browser of your phone and choose "Add to Home screen" (Chrome: in the menu; Safari: under Share). It then opens full screen, like an app. On Android this needs HTTPS. Reading still needs a connection to your server.
+Open Flute in the browser of your phone and choose "Add to Home screen" (Chrome: in the menu; Safari: under Share). It then opens full screen, like an app. On Android this needs HTTPS.
+
+With HTTPS you can also read without a connection. Your lessons and words are kept on the phone, and what you change is sent when Flute can be reached again. Translating new words, chatting and explanations still need a connection. Settings → Offline shows what is saved.
 
 - Tap a word to translate it. The bar at the bottom sets its status, reads it out and translates its sentence.
 - Hold a word and drag to translate a phrase. Hold a word without dragging to open its details.
