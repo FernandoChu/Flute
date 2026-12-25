@@ -7,10 +7,14 @@ const SETTLED_MS = 600;
 /** Between the top of the view and the line that is scrolled to */
 const MARGIN_PX = 8;
 
-/** The top of what can be read: below the navigation bar, if there is one */
+/**
+ * The top of what can be read: below the navigation bar, if there is one, and
+ * the strip for the clock and camera, which is as high as the body's padding
+ */
 function viewTop(): number {
   const header = document.querySelector("header");
-  return Math.max(0, header?.getBoundingClientRect().bottom ?? 0);
+  const strip = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
+  return Math.max(strip, header?.getBoundingClientRect().bottom ?? 0);
 }
 
 /**

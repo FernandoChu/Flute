@@ -203,7 +203,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
     >
       <div className="flex min-h-[calc(100dvh-58px)] min-w-0 flex-col max-sm:min-h-[calc(100dvh-env(safe-area-inset-top))]">
         {/* On phones it stays in view, because there is no navigation bar */}
-        <div className="pb-5 pt-7 max-sm:sticky max-sm:top-0 max-sm:z-30 max-sm:-mx-5 max-sm:border-b max-sm:border-rule max-sm:bg-paper max-sm:px-3 max-sm:py-1.5">
+        <div className="pb-5 pt-7 max-sm:sticky max-sm:top-[env(safe-area-inset-top)] max-sm:z-30 max-sm:-mx-5 max-sm:border-b max-sm:border-rule max-sm:bg-paper max-sm:px-3 max-sm:py-1.5">
           <div className={`${eyebrow} mb-2.5 flex flex-wrap items-center gap-2.5 max-sm:hidden`}>
             <Link href="/chat" className="tap text-ink-faint no-underline">
               Chats

@@ -181,7 +181,7 @@ export default function NavBar({
   const offline = useIsOffline();
 
   return (
-    <header className="hidden sm:block sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
+    <header className="hidden sm:block sticky top-[env(safe-area-inset-top)] z-40 border-b border-rule bg-paper/85 backdrop-blur-[10px]">
       <div className="mx-auto flex h-[58px] max-w-[1400px] items-center gap-7 px-8 max-lg:gap-3 max-lg:px-5">
         <button
           onClick={() => navigate("/")}

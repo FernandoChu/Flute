@@ -12,6 +12,7 @@ import ConversationPage from "./pages/ConversationPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
+import { useHiddenStatusBar } from "./hooks/useHiddenStatusBar";
 import { useReaderSettings, type Theme } from "./hooks/useReaderSettings";
 import { apiFetch } from "./lib/api";
 import { keepInSync } from "./lib/offline/copy";
@@ -55,6 +56,7 @@ export default function App() {
   const [readingTools, setReadingTools] = useState<HTMLElement | null>(null);
   const [isReading] = useRoute("/reader/:lessonId");
   const [isChatting] = useRoute("/chat/:chatId");
+  useHiddenStatusBar(isLoggedIn && isReading && settings.statusBar === "hide");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);

@@ -4,6 +4,7 @@ export type Theme = "paper" | "sepia" | "dark";
 export type StatusViz = "underline" | "highlight" | "dot";
 export type BodyFont = "serif" | "sans" | "mono";
 export type ColWidth = "narrow" | "medium" | "wide";
+export type StatusBar = "show" | "hide";
 
 export interface ReaderSettings {
   fontSize: number;
@@ -15,6 +16,8 @@ export interface ReaderSettings {
   bodyFont: BodyFont;
   colWidth: ColWidth;
   paragraphsPerPage: number;
+  /** The bar of phones with the time and battery, while reading */
+  statusBar: StatusBar;
 }
 
 const STORAGE_KEY = "readerSettings";
@@ -29,6 +32,7 @@ const DEFAULTS: ReaderSettings = {
   bodyFont: "serif",
   colWidth: "wide",
   paragraphsPerPage: 8,
+  statusBar: "show",
 };
 
 let current: ReaderSettings = load();

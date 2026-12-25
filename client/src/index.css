@@ -183,6 +183,18 @@ body {
     env(safe-area-inset-left);
 }
 
+/* So that text doesn't scroll behind the clock or the camera. No height in
+   browsers that already leave room for them. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: var(--paper);
+  pointer-events: none;
+  z-index: 50;
+}
+
 /* Paper grain — very subtle */
 body::before {
   content: "";

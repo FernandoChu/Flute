@@ -3,6 +3,7 @@ import {
   useReaderSettings,
   type ReaderSettings,
 } from "../hooks/useReaderSettings";
+import { canHideStatusBar } from "../hooks/useHiddenStatusBar";
 import { isTouch } from "../lib/touch";
 import Choice, { type Options } from "./Choice";
 
@@ -29,6 +30,10 @@ const WIDTHS: Options<ReaderSettings["colWidth"]> = [
 const ALIGNMENTS: Options<ReaderSettings["textAlign"]> = [
   { value: "left", label: "Left" },
   { value: "justify", label: "Justify" },
+];
+const STATUS_BAR: Options<ReaderSettings["statusBar"]> = [
+  { value: "show", label: "Show" },
+  { value: "hide", label: "Hide" },
 ];
 
 function Slider({
@@ -157,6 +162,15 @@ export default function ReadingAppearance({
         onChange={(e) => update("paragraphsPerPage", Number(e.target.value))}
         large={large}
       />
+      {large && canHideStatusBar && (
+        <Choice
+          label="Clock and battery while reading"
+          options={STATUS_BAR}
+          value={settings.statusBar}
+          onChange={(v) => update("statusBar", v)}
+          large={large}
+        />
+      )}
     </div>
   );
 }
