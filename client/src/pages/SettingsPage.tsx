@@ -8,6 +8,7 @@ import { CHAT_STATUS_KEY, useChatStatus } from "../hooks/useChatStatus";
 import KeybindingsSettings from "../components/settings/KeybindingsSettings";
 import DictionarySettings from "../components/settings/DictionarySettings";
 import OfflineSettings from "../components/settings/OfflineSettings";
+import Version from "../components/settings/Version";
 import { ChatDefaults, ClaudePlan } from "../components/settings/ChatSettings";
 import ClaudeToken from "../components/settings/ClaudeToken";
 import AppearanceSample from "../components/settings/AppearanceSample";
@@ -1250,6 +1251,8 @@ export default function SettingsPage() {
         )}
 
       </div>
+
+      <Version />
     </div>
   );
 }

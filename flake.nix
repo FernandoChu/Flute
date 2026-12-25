@@ -8,7 +8,10 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      flute = pkgs.callPackage ./nix/package.nix { };
+      flute = pkgs.callPackage ./nix/package.nix {
+        commit = self.shortRev or self.dirtyShortRev or "";
+        lastModified = self.lastModified or 0;
+      };
     in
     {
       packages.${system} = {

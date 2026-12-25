@@ -4,6 +4,9 @@
   stdenvNoCC,
   bun,
   makeWrapper,
+  # Shown in the settings
+  commit ? "",
+  lastModified ? 0,
 }:
 let
   fs = lib.fileset;
@@ -82,6 +85,8 @@ stdenv.mkDerivation {
   buildPhase = ''
     runHook preBuild
     export HOME=$TMPDIR
+    export FLUTE_COMMIT=${lib.escapeShellArg commit}
+    export FLUTE_DATE=$(date --utc --iso-8601=seconds --date=@${toString lastModified})
     cp -r ${buildModules}/. .
     chmod -R u+w .
     # `bun run build`, without the scripts' `#!/usr/bin/env node`

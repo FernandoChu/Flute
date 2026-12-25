@@ -56,6 +56,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 - **Word state**: `useWordStatuses` hook uses `useSyncExternalStore` with an external store to avoid O(n) re-renders — each `WordToken` subscribes only to its own term
 - **Offline reading**: `lib/offline/`. Changes to words and to the place in a lesson are only made with `makeChange()`, online too: it keeps them in IndexedDB until the server has them. `updateCopy()` keeps the lessons and words there up to date, and `fetchOrCopy()` reads from it when Flute can't be reached. Pages that work offline have to use that instead of `apiFetch()`. `service-worker.js` keeps Flute's own files; only the built client has it, and browsers need https for it (or localhost)
+- **Version**: `vite.config.ts` puts the commit in `index.html` (what the device has) and in `version.json` (what the server has, so the service worker must not keep it). `Version` compares them in the settings
 - **Themes**: each needs its colors in `index.css`, `color-scheme: only …` there, or browsers that darken websites change them, and a manifest, which colors Android's bottom bar
 - **Auth state**: `useAuth` hook; `lib/current-user.ts` keeps the username in localStorage to choose which pages to show, synced across tabs
 - **Touch**: `lib/touch.ts` tells whether the last press was a finger. Then `useTextSelection` selects phrases by holding and dragging, `SelectionBubble` shows what the finger covers, and `SelectionBar` replaces the keyboard shortcuts

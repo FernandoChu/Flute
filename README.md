@@ -26,6 +26,8 @@ docker compose build --no-cache
 docker compose up -d
 ```
 
+The bottom of the settings shows which version your device has, and whether the server has another one.
+
 To pause run `docker compose stop`, to re-start `docker compose up -d`.
 
 ### Backups
