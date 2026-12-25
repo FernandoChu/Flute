@@ -76,10 +76,10 @@ const NAV = [
     icon: "M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zm0 0V19",
   },
   {
-    key: "vocabulary",
-    label: "Vocabulary",
-    href: "/vocabulary",
-    icon: "M4 6h16M4 12h16M4 18h10",
+    key: "review",
+    label: "Review",
+    href: "/review",
+    icon: "M8 4h10a2 2 0 0 1 2 2v10M6 8h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z",
   },
   {
     key: "chat",
@@ -88,10 +88,10 @@ const NAV = [
     icon: CHAT_ICON,
   },
   {
-    key: "review",
-    label: "Review",
-    href: "/review",
-    icon: "M8 4h10a2 2 0 0 1 2 2v10M6 8h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z",
+    key: "vocabulary",
+    label: "Vocabulary",
+    href: "/vocabulary",
+    icon: "M4 6h16M4 12h16M4 18h10",
   },
   {
     key: "settings",
