@@ -203,6 +203,18 @@ export const CHAT_LIMITS = {
   image: 3_000_000,
 } as const;
 
+/** Something in a lesson that Claude explained, and what was asked after that */
+export interface Explanation {
+  id: string;
+  /** Empty if it started with a question */
+  selection: string;
+  /** Where that is in the lesson, in characters */
+  position: number;
+  /** The first question is empty if there's a selection */
+  exchanges: { question: string; explanation: string }[];
+  createdAt: string;
+}
+
 export interface DiffPart {
   text: string;
   change: "same" | "added" | "removed";

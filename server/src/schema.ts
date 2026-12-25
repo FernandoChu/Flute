@@ -20,6 +20,7 @@ import type {
   ChatSettings,
   Level,
   Correction,
+  Explanation,
   PractiseWord,
   TurnState,
 } from "shared";
@@ -308,4 +309,24 @@ export const chatTurns = sqliteTable(
     primaryKey({ columns: [t.chatId, t.id] }),
     unique("chat_turns_chat_id_position_key").on(t.chatId, t.position),
   ],
+);
+
+/** What Claude explained about a lesson */
+export const explanations = sqliteTable(
+  "explanations",
+  {
+    /** Chosen by the browser, so that asking twice adds it once */
+    id: text("id").primaryKey(),
+    lessonId: text("lesson_id")
+      .notNull()
+      .references(() => lessons.id, CASCADE),
+    /** Also when the lesson doesn't have this text anymore */
+    selection: text("selection").notNull(),
+    position: integer("position").notNull(),
+    exchanges: text("exchanges", { mode: "json" }).$type<Explanation["exchanges"]>().notNull(),
+    /** Kept for a while, to undo it */
+    deletedAt: timestamp("deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("explanations_lesson_id_idx").on(t.lessonId)],
 );

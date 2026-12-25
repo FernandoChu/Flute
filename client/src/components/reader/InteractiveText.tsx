@@ -58,7 +58,7 @@ export function useInteractiveText({
   onPrevPage?: () => void;
   onNextPage?: () => void;
   /** Adds a shortcut and buttons for this */
-  onExplain?: (text: string) => void;
+  onExplain?: (text: string, tokenIdx: number) => void;
 }) {
   const [popup, setPopup] = useState<Target | null>(null);
   const [wordPopupTarget, setWordPopupTarget] = useState<Target | null>(null);
@@ -206,7 +206,9 @@ export function useInteractiveText({
     if (popup) lastPhraseRef.current = popup.term;
   }, [popup]);
 
-  const selected = popup?.term ?? phraseTarget?.phrase ?? null;
+  const selected = popup
+    ? { text: popup.term, tokenIdx: Number(popup.element.dataset.tokenIdx) }
+    : phraseTarget && { text: phraseTarget.phrase, tokenIdx: phraseTarget.anchorIdx };
   const { syncSelectedIdx } = useReaderNavigation(containerRef, {
     popup,
     setPopup: handleSetPopup,
@@ -221,7 +223,7 @@ export function useInteractiveText({
     onNextPage,
     onPlayTts: handlePlayTts,
     onExplain: () => {
-      if (selected) onExplain?.(selected);
+      if (selected) onExplain?.(selected.text, selected.tokenIdx);
     },
   });
 
@@ -427,7 +429,7 @@ export function useInteractiveText({
                   )
               : undefined
           }
-          onExplain={onExplain && (() => onExplain(popup.term))}
+          onExplain={onExplain && (() => onExplain(popup.term, popupIdx))}
         />
       )}
 
@@ -439,7 +441,7 @@ export function useInteractiveText({
           onPlay={() => playTtsText(selectedPhrase.phrase)}
           onClose={() => setPhraseTarget(null)}
           onRemove={() => handleRemoveTranslation(selectedPhrase.anchorIdx)}
-          onExplain={onExplain && (() => onExplain(selectedPhrase.phrase))}
+          onExplain={onExplain && (() => onExplain(selectedPhrase.phrase, selectedPhrase.anchorIdx))}
         />
       )}
 
@@ -459,7 +461,11 @@ export function useInteractiveText({
           onUpdateWord={handleUpdateWord}
           onClose={() => setWordPopupTarget(null)}
           onPlay={() => playTtsText(wordPopupTarget.term)}
-          onExplain={onExplain && (() => onExplain(wordPopupTarget.term))}
+          onExplain={
+            onExplain &&
+            (() =>
+              onExplain(wordPopupTarget.term, Number(wordPopupTarget.element.dataset.tokenIdx)))
+          }
         />
       )}
     </>
@@ -480,7 +486,7 @@ export function useInteractiveText({
     markKnown,
     /** Read a text out loud */
     play: playTtsText,
-    /** The selected word or phrase */
+    /** The selected word or phrase, and its first word */
     selected,
     closeSelection,
     translationsShown: showTranslations,

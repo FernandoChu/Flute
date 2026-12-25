@@ -61,7 +61,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 - **Reading appearance**: `ReadingAppearance` has the settings that all lessons share (`useReaderSettings`), for the reader and the settings page. What concerns one lesson goes in the menu next to its title
 - **Fonts**: from `@fontsource-variable` packages, imported in `main.tsx`, so that nothing is loaded from other servers
 - **Selecting words**: `useInteractiveText` (`components/reader/InteractiveText.tsx`) has all of it, for the reader and chats. Each answer in a chat is a `data-text-block`, which selections can't leave, and its tokens have positions that no other text on the page has
-- **Explanations**: `useExplanations` (`components/reader/LessonPanel.tsx`) has what Claude explained about a lesson, and the questions after that. They aren't saved: each question is sent with the ones before it (`POST /api/chats/explain`). On wide screens the panel is `docked`: the page has to leave `--docked-panel` free on the right
+- **Explanations**: `useExplanations` has what Claude explained about a lesson, and the questions after that, for `LessonPanel`. The server saves them (`explanations.service.ts`); deleted ones are kept for a day, to undo it. On wide screens the panel is `docked`: the page has to leave `--docked-panel` free on the right
 - **Chat**: `useChat` has the open conversation, and follows answers while they are written. `useChatStatus` tells whether this account can chat; hide everything about it otherwise
 - **API layer**: `lib/api.ts` — `apiFetch()` wrapper; a 401 response logs the user out
 - **Dev proxy**: Vite proxies `/api` requests to `http://localhost:3001`
@@ -78,7 +78,7 @@ React 19 + Vite 6 + Wouter (routing) + TanStack Query + Tailwind CSS 4.
 
 ## Database
 
-SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, applied_changes, chats, chat_turns, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
+SQLite with Drizzle. Schema at `server/src/schema.ts`. Key tables: users, sessions, languages, collections, lessons, words, word_reviews, applied_changes, chats, chat_turns, explanations, api_keys, translation_cache. Dates are stored as text, always through the `timestamp` column type.
 
 Word status values: New=0, Learning1=1, Learning2=2, Learning3=3, Learning4=4, Known=5, Ignored=6.
 

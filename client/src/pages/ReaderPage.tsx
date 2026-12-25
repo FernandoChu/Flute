@@ -27,7 +27,7 @@ import TokenizedText from "../components/reader/TokenizedText";
 import { useInteractiveText } from "../components/reader/InteractiveText";
 import AudioPlayer from "../components/reader/AudioPlayer";
 import ReadingControls from "../components/reader/ReadingControls";
-import LessonPanel, { useExplanations } from "../components/reader/LessonPanel";
+import LessonPanel from "../components/reader/LessonPanel";
 import GenerateAudioDialog from "../components/reader/GenerateAudioDialog";
 import Menu, { type MenuItem } from "../components/Menu";
 import { TabBar } from "../components/NavBar";
@@ -49,9 +49,24 @@ import {
 } from "../hooks/useLastMarked";
 import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useChatStatus } from "../hooks/useChatStatus";
+import { useExplanations, type Thread } from "../hooks/useExplanations";
+import { hasRoom } from "../components/SidePanel";
 
 /** Words above this are behind the bar at the top */
 const TOP_BAR_PX = 58;
+
+/** Whether the panel about the lesson stays open next to the text */
+const ABOUT_OPEN_KEY = "lessonPanelOpen";
+
+/** Where a selected text is, given where it was. Null if it's gone. */
+function findPlace(text: string, selection: string, position: number): number | null {
+  // Not all of it: the spaces in a phrase can be different
+  if (text.startsWith(selection.split(/\s/)[0], position)) return position;
+  let nearest: number | null = null;
+  for (let at = text.indexOf(selection); at !== -1; at = text.indexOf(selection, at + 1))
+    if (nearest === null || Math.abs(at - position) < Math.abs(nearest - position)) nearest = at;
+  return nearest;
+}
 
 interface SiblingLesson {
   id: string;
@@ -322,9 +337,13 @@ export default function ReaderPage({
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAudioDialog, setShowAudioDialog] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
-  const [showAbout, setShowAbout] = useState(false);
   const aboutButtonRef = useRef<HTMLButtonElement>(null);
   const { enabled: canChat } = useChatStatus();
+  // On phones it covers the text, so there it starts closed
+  const [aboutOpen, setAboutOpen] = useState(
+    () => hasRoom() && localStorage.getItem(ABOUT_OPEN_KEY) === "true",
+  );
+  const showAbout = aboutOpen && canChat;
   const textContainerRef = useRef<HTMLDivElement>(null);
 
   const [, navigate] = useLocation();
@@ -388,6 +407,7 @@ export default function ReaderPage({
     goNext,
     goPrev,
     goToPage,
+    pageAt,
     perPage,
   } = useReaderPagination(fullText, savedPlace);
 
@@ -440,10 +460,7 @@ export default function ReaderPage({
 
   const positionRef = useRef(position);
   positionRef.current = position;
-  const explanations = useExplanations(
-    lessonId,
-    useCallback(() => positionRef.current, []),
-  );
+  const explanations = useExplanations(lessonId, showAbout);
 
   const findSentence = useCallback(
     (term: string) => extractSentence(page.text, term),
@@ -459,7 +476,7 @@ export default function ReaderPage({
     findSentence,
     onPrevPage: useCallback(() => turnPage.current.previous(), []),
     onNextPage: useCallback(() => turnPage.current.next(), []),
-    onExplain: canChat ? (text) => explainSelected(text) : undefined,
+    onExplain: canChat ? (text, tokenIdx) => explainSelected(text, tokenIdx) : undefined,
   });
   const { getWord, markKnown, closeSelection, clearTranslations } = text;
 
@@ -473,20 +490,76 @@ export default function ReaderPage({
     topWord.current = element
       ? { element, top: element.getBoundingClientRect().top }
       : null;
-    setShowAbout(open);
+    setAboutOpen(open);
+    if (hasRoom()) localStorage.setItem(ABOUT_OPEN_KEY, String(open));
     // They are in the same place
-    if (open) setShowAppearance(false);
+    else if (open) setShowAppearance(false);
   };
   useLayoutEffect(() => {
     if (window.scrollY === 0 || !topWord.current?.element.isConnected) return;
     const { element, top } = topWord.current;
     window.scrollBy({ top: element.getBoundingClientRect().top - top, behavior: "instant" });
   }, [showAbout]);
-  const explainSelected = (selected: string) => {
+  const explainSelected = (selected: string, tokenIdx: number) => {
     closeSelection();
     openAbout(true);
-    explanations.explain(selected.slice(0, CHAT_LIMITS.selection));
+    const before = tokenize(page.text).slice(0, tokenIdx - page.tokenOffset);
+    explanations.explain(
+      selected.trim().slice(0, CHAT_LIMITS.selection),
+      before.reduce((at, token) => at + token.text.length, page.start),
+    );
   };
+
+  /** A place in the lesson to go to, once its page is there */
+  const [place, setPlace] = useState<{ position: number; length: number } | null>(null);
+  /** What was being read before an explanation on another page was opened */
+  const [cameFrom, setCameFrom] = useState<{ position: number; left: number } | null>(null);
+  const goToPlace = (position: number, length = 0) => {
+    const target = pageAt(position);
+    if (target === currentPage && length === 0) return;
+    closeSelection();
+    goToPage(target);
+    setPlace({ position, length });
+  };
+  const showThread = ({ selection, position }: Thread) => {
+    const at = selection
+      ? findPlace(fullText, selection, position)
+      : Math.min(position, fullText.length);
+    if (at === null) return;
+    const target = pageAt(at);
+    if (target !== currentPage)
+      setCameFrom((prev) => ({
+        // The first of them, when looking at several
+        position: prev?.left === currentPage ? prev.position : positionRef.current,
+        left: target,
+      }));
+    goToPlace(at, selection.length);
+  };
+  useEffect(() => {
+    if (!place || pageAt(place.position) !== currentPage) return;
+    setPlace(null);
+    const { position, length } = place;
+    if (length === 0) return scrollToPosition(position);
+
+    const elements = textContainerRef.current?.querySelectorAll<HTMLElement>("[data-token-idx]");
+    let at = page.start;
+    const found = tokenize(page.text).flatMap(({ text }, i) => {
+      const start = at;
+      at += text.length;
+      return start < position + length && at > position ? (elements?.[i] ?? []) : [];
+    });
+    if (found.length === 0) return;
+    // In the middle of what the panel leaves free
+    const top = found[0].getBoundingClientRect().top;
+    const bottom = hasRoom()
+      ? window.innerHeight
+      : (document.querySelector("[role=dialog]")?.getBoundingClientRect().top ?? window.innerHeight);
+    if (top < TOP_BAR_PX + 20 || top > bottom - 60)
+      window.scrollBy({ top: top - (TOP_BAR_PX + bottom) / 2, behavior: "instant" });
+    for (const element of found) element.classList.add("place-found");
+    setTimeout(() => found.forEach((element) => element.classList.remove("place-found")), 2000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, currentPage]);
 
   useEffect(closeSelection, [currentPage, closeSelection]);
 
@@ -618,7 +691,7 @@ export default function ReaderPage({
         appearanceOpen={showAppearance}
         onAppearanceOpenChange={(open) => {
           setShowAppearance(open);
-          if (open && showAbout) openAbout(false);
+          if (open && !hasRoom()) setAboutOpen(false);
         }}
         about={
           canChat
@@ -628,9 +701,25 @@ export default function ReaderPage({
       />
       {showAbout && (
         <LessonPanel
-          {...explanations}
-          selected={text.selected}
-          onExplain={explainSelected}
+          title={lessonData.title}
+          explanations={explanations}
+          selected={text.selected?.text}
+          onExplain={() =>
+            text.selected && explainSelected(text.selected.text, text.selected.tokenIdx)
+          }
+          onAsk={(question) => explanations.ask(question, positionRef.current)}
+          onShow={showThread}
+          back={
+            cameFrom?.left === currentPage
+              ? {
+                  label: `← Back to page ${pageAt(cameFrom.position) + 1}`,
+                  onClick: () => {
+                    goToPlace(cameFrom.position);
+                    setCameFrom(null);
+                  },
+                }
+              : undefined
+          }
           openerRef={aboutButtonRef}
           onClose={() => openAbout(false)}
         />
@@ -762,7 +851,7 @@ export default function ReaderPage({
         {/* Reader body */}
         <div
           className="reader-column px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
-          data-beside-panel={showAppearance || undefined}
+          data-beside-panel={(showAppearance && !showAbout) || undefined}
           style={{
             "--col": colMax,
             maxWidth: colMax,

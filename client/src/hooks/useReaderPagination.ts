@@ -84,6 +84,9 @@ export function useReaderPagination(fullText: string, savedPlace?: SavedPlace) {
 
   const page = pages[safePage] ?? pages[0];
 
+  const pageAt = (position: number) =>
+    Math.max(0, pages.findLastIndex((p) => p.start <= position));
+
   const goNext = useCallback(() => {
     setCurrentPage((p) => Math.min(p + 1, totalPages - 1));
   }, [totalPages]);
@@ -104,6 +107,8 @@ export function useReaderPagination(fullText: string, savedPlace?: SavedPlace) {
     goNext,
     goPrev,
     goToPage,
+    /** The number of the page that a position is on */
+    pageAt,
     perPage,
   };
 }

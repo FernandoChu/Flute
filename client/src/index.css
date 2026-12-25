@@ -402,6 +402,17 @@ select {
     "opsz" 144;
 }
 
+/* A place in the text that was looked for */
+.place-found {
+  animation: placeFound 2s ease-out;
+}
+@keyframes placeFound {
+  from,
+  40% {
+    background: var(--accent-wash);
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

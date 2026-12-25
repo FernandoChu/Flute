@@ -4,8 +4,7 @@ import { CHAT_KINDS, CHAT_LIMITS, type ChatEvent, type ChatStatus } from "shared
 import { requireAuth } from "../middleware/auth.js";
 import { chatRateLimit } from "../middleware/rateLimit.js";
 import { AppError } from "../middleware/errorHandler.js";
-import { assertOwnership } from "../services/authorization.js";
-import { checkTurn, explain, simplify, suggestReplies } from "../services/chat/assist.js";
+import { checkTurn, simplify, suggestReplies } from "../services/chat/assist.js";
 import {
   createChat,
   deleteChat,
@@ -21,6 +20,12 @@ import {
   updateChat,
 } from "../services/chat/chat.service.js";
 import { chatUsername } from "../services/chat/config.js";
+import {
+  askMore,
+  listExplanations,
+  setExplanationDeleted,
+  startExplanation,
+} from "../services/chat/explanations.service.js";
 import { ChatFailure, getProvider, type Picture } from "../services/chat/provider.js";
 import { findAnswer, leaveChat, startTurn } from "../services/chat/turns.js";
 import { CHAT_PICTURES_DIR } from "../services/uploads.js";
@@ -82,31 +87,56 @@ router.put(
   respond((req) => setDefaults(req.user.id, req.user.studyLanguageId, req.body)),
 );
 
-// POST /api/chats/explain: about a lesson, outside of a chat
-const explainBody = z
+const reader = (req: Request) => ({
+  ...req.user,
+  model: getDefaults(req.user.id, null).model,
+});
+
+// GET /api/chats/explanations?lessonId: about a lesson, outside of a chat
+router.get(
+  "/explanations",
+  respond((req) => listExplanations(req.user.id, String(req.query.lessonId))),
+);
+
+// POST /api/chats/explanations
+const newExplanation = z
   .object({
+    id: z.uuid(),
     lessonId: z.string(),
     selection: text(CHAT_LIMITS.selection).default(""),
     question: text(CHAT_LIMITS.question).default(""),
     position: z.number().int().min(0).default(0),
-    // What was asked and explained before, when this is a follow-up question
-    earlier: z
-      .array(z.object({ question: text(CHAT_LIMITS.question), explanation: z.string().max(10_000) }))
-      .max(CHAT_LIMITS.followUps)
-      .default([]),
   })
-  .refine(
-    (body) => body.question || (body.selection && body.earlier.length === 0),
-    "Select a text or ask something",
-  );
+  .refine((body) => body.selection || body.question, "Select a text or ask something");
 router.post(
-  "/explain",
+  "/explanations",
   chatRateLimit,
-  respond(async (req) => {
-    const body = read(explainBody, req.body);
-    assertOwnership(req.user.id, "lesson", body.lessonId);
-    const { model } = getDefaults(req.user.id, null);
-    return { explanation: await explain({ ...req.user, model }, body) };
+  respond((req) => startExplanation(reader(req), read(newExplanation, req.body))),
+);
+
+// POST /api/chats/explanations/:id/questions: ask more about it
+const newQuestion = z.object({ question: text(CHAT_LIMITS.question).min(1) });
+router.post(
+  "/explanations/:id/questions",
+  chatRateLimit,
+  respond((req) =>
+    askMore(reader(req), req.params.id as string, read(newQuestion, req.body).question),
+  ),
+);
+
+// DELETE /api/chats/explanations/:id, and POST …/restore to undo that
+router.delete(
+  "/explanations/:id",
+  respond((req) => {
+    setExplanationDeleted(req.user.id, req.params.id as string, true);
+    return { success: true };
+  }),
+);
+router.post(
+  "/explanations/:id/restore",
+  respond((req) => {
+    setExplanationDeleted(req.user.id, req.params.id as string, false);
+    return { success: true };
   }),
 );
 

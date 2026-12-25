@@ -5,7 +5,7 @@ import type { AddressInfo, Server } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import express from "express";
 import { eq, sql } from "drizzle-orm";
-import type { Chat, ChatEvent, ChatRecap, ChatSummary, ChatTurn } from "shared";
+import type { Chat, ChatEvent, ChatRecap, ChatSummary, ChatTurn, Explanation } from "shared";
 import type { ChatProvider, Question, ReplyRequest } from "./provider";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flute-chat-test-"));
@@ -14,7 +14,7 @@ process.env.UPLOADS_DIR = path.join(dir, "uploads");
 process.env.CHAT_USERNAME = "chatter";
 
 const { closeDatabase, db } = await import("../../db");
-const { chats, chatTurns, collections, languages, lessonProgress, lessons, users, wordReviews, words } =
+const { chats, chatTurns, collections, explanations, languages, lessonProgress, lessons, users, wordReviews, words } =
   await import("../../schema");
 const { createSession } = await import("../session");
 const { ChatFailure, setProvider } = await import("./provider");
@@ -208,7 +208,7 @@ describe("access", () => {
     ] as const)
       expect((await request(method, url, body)).status).toBe(404);
     expect((await request("POST", "", { kind: "lesson", lessonId: lesson.id })).status).toBe(403);
-    expect((await request("POST", "/explain", { lessonId: lesson.id, question: "?" })).status).toBe(403);
+    expect((await request("POST", "/explanations", { id: crypto.randomUUID(), lessonId: lesson.id, question: "?" })).status).toBe(403);
     const mine = await start();
     await send(mine.id, "Hoi");
     expect((await request("POST", `/${mine.id}/lesson`, { collectionId: collection.id })).status).toBe(403);
@@ -554,30 +554,97 @@ describe("lessons", () => {
     expect(claude.requests[1].context().tools).toEqual([]);
   });
 
-  it("can be explained", async () => {
+  it("can be explained, and asked more about", async () => {
     const lesson = addLesson("Het regent pijpenstelen vandaag.");
-    claude.answers = [{ explanation: "It's pouring." }];
-    expect(
-      await call<object>("POST", "/explain", { lessonId: lesson.id, selection: "regent pijpenstelen" }),
-    ).toEqual({ explanation: "It's pouring." });
-    expect(claude.questions[0].text).toContain("<selected>regent pijpenstelen</selected>");
-    expect(call("POST", "/explain", { lessonId: lesson.id })).rejects.toThrow("400");
+    const list = () => call<Explanation[]>("GET", `/explanations?lessonId=${lesson.id}`);
+    const explain = (body: object) =>
+      call<Explanation>("POST", "/explanations", { id: crypto.randomUUID(), lessonId: lesson.id, ...body });
+    expect(await list()).toEqual([]);
 
-    // And asked more about
-    const more = {
-      lessonId: lesson.id,
-      selection: "regent pijpenstelen",
-      earlier: [{ question: "", explanation: "It's pouring." }],
-    };
+    const selection = "regent pijpenstelen";
+    claude.answers = [{ explanation: "It's pouring." }];
+    const first = await explain({ selection, position: 4 });
+    expect(first).toMatchObject({
+      selection,
+      position: 4,
+      exchanges: [{ question: "", explanation: "It's pouring." }],
+    });
+    expect(claude.questions[0].text).toContain(`<selected>${selection}</selected>`);
+    expect(explain({})).rejects.toThrow("400");
+
+    const more = (question: string) =>
+      call<Explanation>("POST", `/explanations/${first.id}/questions`, { question });
     claude.answers = [{ explanation: "The stems of clay pipes." }];
-    expect(await call<object>("POST", "/explain", { ...more, question: "What are pijpenstelen?" })).toEqual({
+    expect((await more("What are pijpenstelen?")).exchanges[1]).toEqual({
+      question: "What are pijpenstelen?",
       explanation: "The stems of clay pipes.",
     });
     const { text } = claude.questions[1];
-    expect(text).toContain("<selected>regent pijpenstelen</selected>");
+    expect(text).toContain(`<selected>${selection}</selected>`);
     expect(text).toContain("You explained: It's pouring.");
     expect(text).toContain("<question>What are pijpenstelen?</question>");
-    expect(call("POST", "/explain", more)).rejects.toThrow("400");
+    expect(more("")).rejects.toThrow("400");
+
+    // Claude isn't asked for the same again
+    expect((await explain({ selection })).id).toBe(first.id);
+    expect((await explain({ id: first.id, question: "Anything" })).exchanges).toHaveLength(2);
+    expect(claude.questions).toHaveLength(2);
+
+    claude.answers = [{ explanation: "Today." }];
+    const second = await explain({ question: "When?" });
+    expect((await list()).map((e) => e.id)).toEqual([second.id, first.id]);
+  });
+
+  it("only keep explanations that Claude gave, of the user's own lessons", async () => {
+    const lesson = addLesson("Het regent.");
+    const id = crypto.randomUUID();
+    const body = { id, lessonId: lesson.id, selection: "regent" };
+    claude.answers = [];
+    expect(call("POST", "/explanations", body)).rejects.toThrow("500");
+    expect(await call<object[]>("GET", `/explanations?lessonId=${lesson.id}`)).toEqual([]);
+
+    claude.answers = [{ explanation: "It rains." }];
+    await call("POST", "/explanations", body);
+    db.update(collections)
+      .set({ userId: db.select().from(users).where(eq(users.username, "stranger")).get()!.id })
+      .where(eq(collections.id, lesson.collectionId))
+      .run();
+    expect((await request("GET", `/explanations?lessonId=${lesson.id}`)).status).toBe(403);
+    expect((await request("DELETE", `/explanations/${id}`)).status).toBe(404);
+    expect((await request("POST", `/explanations/${id}/restore`)).status).toBe(404);
+    expect((await request("POST", `/explanations/${id}/questions`, { question: "?" })).status).toBe(404);
+  });
+
+  it("can have explanations deleted, which can be undone", async () => {
+    const lesson = addLesson("Het regent.");
+    const id = crypto.randomUUID();
+    const body = { id, lessonId: lesson.id, selection: "regent" };
+    const list = () => call<Explanation[]>("GET", `/explanations?lessonId=${lesson.id}`);
+    claude.answers = [{ explanation: "It rains." }];
+    const saved = await call<Explanation>("POST", "/explanations", body);
+
+    await call("DELETE", `/explanations/${id}`);
+    expect(await list()).toEqual([]);
+    await call("POST", `/explanations/${id}/restore`);
+    expect(await list()).toEqual([saved]);
+
+    // A deleted one isn't used again
+    await call("DELETE", `/explanations/${id}`);
+    claude.answers = [{ explanation: "It's raining." }];
+    const again = await call<Explanation>("POST", "/explanations", { ...body, id: crypto.randomUUID() });
+    expect(again.exchanges[0].explanation).toBe("It's raining.");
+
+    // Gone after a day
+    const rows = () => db.select().from(explanations).where(eq(explanations.lessonId, lesson.id)).all();
+    expect(rows()).toHaveLength(2);
+    db.update(explanations)
+      .set({ deletedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
+      .where(eq(explanations.id, id))
+      .run();
+    await list();
+    expect(rows()).toHaveLength(1);
+    db.delete(lessons).where(eq(lessons.id, lesson.id)).run();
+    expect(rows()).toEqual([]);
   });
 
   it("can be made of a chat, with corrected messages", async () => {

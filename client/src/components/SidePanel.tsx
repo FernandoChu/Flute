@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 /** As in Tailwind's `lg`. Without that much room, panels are at the bottom. */
-const hasRoom = () => matchMedia("(width >= 64rem)").matches;
+export const hasRoom = () => matchMedia("(width >= 64rem)").matches;
 
 /** Below the top bar. On screens without room for that, at the bottom. */
 export default function SidePanel({
@@ -31,7 +31,8 @@ export default function SidePanel({
 
   useEffect(() => {
     const opener = openerRef?.current;
-    panelRef.current?.focus({ preventScroll: true });
+    // Next to the page, it leaves the keyboard to that
+    if (!docked || !hasRoom()) panelRef.current?.focus({ preventScroll: true });
 
     // Close with a press next to the panel, but not by scrolling the text: that
     // cancels the press. The opener closes the panel itself.

@@ -1,85 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { CHAT_LIMITS } from "shared";
+import type { Thread, useExplanations } from "../../hooks/useExplanations";
 import { useShortcut } from "../../hooks/useKeybindings";
-import { apiFetch } from "../../lib/api";
-import { randomId } from "../../lib/chat-draft";
 import { useIsOffline } from "../../lib/offline/connection";
 import { useIsTouch } from "../../lib/touch";
 import Composer from "../chat/Composer";
 import SidePanel from "../SidePanel";
-import { useToast } from "../Toast";
-
-/** Something that was explained, and what was asked about it after that */
-interface Thread {
-  id: string;
-  /** Empty if it started with a question */
-  selection: string;
-  /** Where in the lesson it was asked */
-  position: number;
-  /** The first question is empty if there's a selection */
-  exchanges: { question: string; explanation: string | null }[];
-}
-
-/** What Claude explained about a lesson. It's kept until the lesson is closed. */
-export function useExplanations(lessonId: string, getPosition: () => number) {
-  /** The newest first */
-  const [threads, setThreads] = useState<Thread[]>([]);
-  /** The one with a field to ask more */
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const { toast } = useToast();
-
-  /** False if there's no answer, and then the question isn't kept either */
-  const send = async (thread: Thread, question: string): Promise<boolean> => {
-    const { id, selection, position, exchanges } = thread;
-    const update = (change: (exchanges: Thread["exchanges"]) => Thread["exchanges"]) =>
-      setThreads((prev) =>
-        prev
-          .map((t) => (t.id === id ? { ...t, exchanges: change(t.exchanges) } : t))
-          .filter((t) => t.exchanges.length > 0),
-      );
-    update((all) => [...all, { question, explanation: null }]);
-    try {
-      const { data } = await apiFetch<{ data: { explanation: string } }>("/chats/explain", {
-        method: "POST",
-        body: JSON.stringify({
-          lessonId,
-          position,
-          selection,
-          question,
-          earlier: exchanges.slice(-CHAT_LIMITS.followUps),
-        }),
-      });
-      update((all) => [...all.slice(0, -1), { question, explanation: data.explanation }]);
-      return true;
-    } catch (err) {
-      toast((err as Error).message, "error");
-      update((all) => all.slice(0, -1));
-      return false;
-    }
-  };
-
-  const start = (selection: string, question: string) => {
-    const thread = { id: randomId(), selection, position: getPosition(), exchanges: [] };
-    // `send` adds the first exchange before this is shown
-    setThreads((prev) => [thread, ...prev]);
-    setActiveId(thread.id);
-    return send(thread, question);
-  };
-
-  return {
-    threads,
-    activeId,
-    onActivate: setActiveId,
-    explain: (selection: string) => {
-      const known = threads.find((t) => t.selection === selection);
-      if (!known) return void start(selection, "");
-      setThreads((prev) => [known, ...prev].filter((t, i) => i === 0 || t.id !== known.id));
-      setActiveId(known.id);
-    },
-    ask: (question: string) => start("", question),
-    reply: send,
-  };
-}
 
 /** A question that comes back if it couldn't be answered */
 function QuestionField({
@@ -90,7 +16,6 @@ function QuestionField({
   placeholder: string;
   label: string;
   busy?: boolean;
-  autoFocus?: boolean;
 }) {
   const [text, setText] = useState("");
   return (
@@ -107,68 +32,129 @@ function QuestionField({
   );
 }
 
+const quietButton =
+  "tap cursor-pointer border-0 bg-transparent p-0 text-[13px] text-ink-soft hover:text-ink";
+
 function ThreadView({
   thread,
-  active,
-  focus,
-  onActivate,
+  open,
+  onToggle,
   onReply,
+  onDelete,
+  onUndo,
+  back,
 }: {
   thread: Thread;
-  active: boolean;
-  /** Start writing right away */
-  focus: boolean;
-  onActivate: () => void;
+  open: boolean;
+  onToggle: () => void;
   onReply: (question: string) => Promise<boolean>;
+  onDelete: () => void;
+  onUndo: () => void;
+  /** Goes back to the page that was read before this was looked up */
+  back?: { label: string; onClick: () => void };
 }) {
   const { selection, exchanges } = thread;
+  const title = selection || exchanges[0].question;
+  const threadRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
   const busy = exchanges.some((e) => e.explanation === null);
+  // Keeps what was being written when another one is opened
+  const wasOpen = useRef(open);
+  wasOpen.current ||= open;
+
+  useEffect(() => {
+    if (open) threadRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
 
   // Follow the conversation, so that the next question can be written
+  const wasBusy = useRef(false);
   useEffect(() => {
-    if (exchanges.length > 1) fieldRef.current?.scrollIntoView({ block: "nearest" });
-  }, [exchanges]);
+    if (exchanges.length > 1 && busy !== wasBusy.current)
+      fieldRef.current?.scrollIntoView({ block: "nearest" });
+    wasBusy.current = busy;
+  }, [exchanges.length, busy]);
+
+  if (thread.deleted)
+    return (
+      <div className="flex items-center gap-3 border-t border-rule py-3">
+        <span className="min-w-0 truncate text-ink-faint">Deleted “{title}”</span>
+        <button onClick={onUndo} className={`${quietButton} shrink-0 font-medium`}>
+          Undo
+        </button>
+      </div>
+    );
 
   return (
-    <div className="mt-4 border-t border-rule pt-3.5">
-      <div className="line-clamp-3 text-[15px] font-[family-name:var(--font-body)] font-semibold leading-[1.4] text-ink">
-        {selection || exchanges[0].question}
-      </div>
-      <div aria-live="polite">
-        {exchanges.map(({ question, explanation }, i) => (
-          <div key={i}>
-            {i > 0 && (
-              <div className="mt-3 whitespace-pre-wrap break-words rounded-md border border-rule bg-paper-sunk px-2.5 py-1.5 text-[14px] leading-[1.5] text-ink">
-                <span className="sr-only">You: </span>
-                {question}
-              </div>
-            )}
-            <p
-              className={`m-0 whitespace-pre-wrap text-[14px] leading-[1.55] ${i > 0 ? "mt-2" : "mt-1"}`}
-            >
-              {explanation ?? "Thinking…"}
-            </p>
-          </div>
-        ))}
-      </div>
-      {active ? (
-        <div ref={fieldRef} className="mt-3 scroll-mb-4">
-          <QuestionField
-            onAsk={onReply}
-            placeholder="Ask more…"
-            label="Ask more about this"
-            busy={busy}
-            autoFocus={focus}
-          />
-        </div>
-      ) : (
+    <div ref={threadRef} className="scroll-my-4 border-t border-rule">
+      <h3 className="m-0">
         <button
-          onClick={onActivate}
-          className="tap mt-2 cursor-pointer border-0 bg-transparent p-0 text-[13px] font-medium text-ink-soft hover:text-ink"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="flex w-full cursor-pointer items-start gap-2 border-0 bg-transparent px-0 py-3 text-left text-[15px] font-semibold leading-[1.4] text-ink hover:text-accent"
         >
-          Reply
+          <span
+            className={`min-w-0 flex-1 font-[family-name:var(--font-body)] ${open ? "line-clamp-3" : "truncate"}`}
+          >
+            {title}
+          </span>
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`mt-1 shrink-0 text-ink-faint ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
         </button>
+      </h3>
+      {wasOpen.current && (
+        <div hidden={!open} className="pb-4">
+          <div aria-live="polite" className="-mt-2">
+            {exchanges.map(({ question, explanation }, i) => (
+              <div key={i}>
+                {i > 0 && (
+                  <div className="mt-3 whitespace-pre-wrap break-words rounded-md border border-rule bg-paper-sunk px-2.5 py-1.5 text-[14px] leading-[1.5] text-ink">
+                    <span className="sr-only">You: </span>
+                    {question}
+                  </div>
+                )}
+                <p
+                  className={`m-0 whitespace-pre-wrap text-[14px] leading-[1.55] ${i > 0 ? "mt-2" : ""}`}
+                >
+                  {explanation ?? "Thinking…"}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div ref={fieldRef} className="mt-3 scroll-mb-4">
+            <QuestionField
+              onAsk={onReply}
+              placeholder="Ask more…"
+              label="Ask more about this"
+              busy={busy}
+            />
+            <div className="mt-2.5 flex justify-between gap-3">
+              {back && (
+                <button onClick={back.onClick} className={`${quietButton} font-medium`}>
+                  {back.label}
+                </button>
+              )}
+              <button
+                onClick={onDelete}
+                disabled={busy}
+                className={`${quietButton} ml-auto disabled:cursor-default disabled:opacity-50`}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -176,87 +162,99 @@ function ThreadView({
 
 /** Help with a lesson from Claude, next to it */
 export default function LessonPanel({
-  threads,
-  activeId,
-  onActivate,
-  ask,
-  reply,
+  title,
+  explanations,
   selected,
   onExplain,
+  onAsk,
+  onShow,
+  back,
   openerRef,
   onClose,
-}: Omit<ReturnType<typeof useExplanations>, "explain"> & {
+}: {
+  /** Of the lesson */
+  title: string;
+  explanations: ReturnType<typeof useExplanations>;
   /** The selected word or phrase */
-  selected: string | null;
-  onExplain: (text: string) => void;
+  selected: string | undefined;
+  onExplain: () => void;
+  onAsk: (question: string) => Promise<boolean>;
+  /** Show what a thread is about in the text */
+  onShow: (thread: Thread) => void;
+  back?: { label: string; onClick: () => void };
   openerRef: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
-  const topRef = useRef<HTMLDivElement>(null);
+  const { threads, loaded, failed, openId, setOpenId, reply, setDeleted } = explanations;
   const shortcut = useShortcut("explain");
   const touch = useIsTouch();
   const offline = useIsOffline();
-  // Chosen with "Reply", unlike new ones: those leave the keyboard to the text
-  const [replyingTo, setReplyingTo] = useState<string | null>(null);
-
-  const newest = threads[0]?.id;
-  useEffect(() => {
-    if (newest) topRef.current?.scrollIntoView({ block: "nearest" });
-  }, [newest]);
-
-  // The active one is gone if it couldn't be explained
-  const active = threads.some((t) => t.id === activeId) ? activeId : newest;
 
   return (
     <SidePanel
       label="About this lesson"
       title={
-        <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
-          About this lesson
-        </h2>
+        <div className="min-w-0">
+          <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
+            About this lesson
+          </h2>
+          <div className="sans mt-0.5 truncate text-[13px] text-ink-soft">{title}</div>
+        </div>
       }
       openerRef={openerRef}
       onClose={onClose}
       docked
     >
       <div className="sans text-[13px] text-ink-soft">
-        <div ref={topRef} className="scroll-mt-20">
-          {/* Always there next to the text, or the rest would move with each word */}
-          {(selected || !touch || threads.length === 0) && (
-            <div className="mb-2.5 flex min-h-6 items-center">
-              {selected ? (
-                <button
-                  onClick={() => onExplain(selected)}
-                  disabled={offline}
-                  className="tap flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[13px] font-medium text-ink hover:text-accent disabled:cursor-default disabled:opacity-50"
-                >
-                  <span className="truncate">Explain “{selected}”</span>
-                  {shortcut && (
-                    <kbd className="mono shrink-0 rounded border border-rule px-1.5 text-[11px] uppercase leading-[18px] text-ink-soft pointer-coarse:hidden">
-                      {shortcut}
-                    </kbd>
-                  )}
-                </button>
-              ) : (
-                <span className="text-ink-faint">Select a word or phrase to have it explained.</span>
-              )}
-            </div>
+        {/* Always there next to the text, or the rest would move with each word */}
+        {(selected || !touch || threads.length === 0) && (
+          <div className="mb-2.5 flex min-h-6 items-center">
+            {selected ? (
+              <button
+                onClick={onExplain}
+                disabled={offline}
+                className="tap flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[13px] font-medium text-ink hover:text-accent disabled:cursor-default disabled:opacity-50"
+              >
+                <span className="truncate">Explain “{selected}”</span>
+                {shortcut && (
+                  <kbd className="mono shrink-0 rounded border border-rule px-1.5 text-[11px] uppercase leading-[18px] text-ink-soft pointer-coarse:hidden">
+                    {shortcut}
+                  </kbd>
+                )}
+              </button>
+            ) : (
+              <span className="text-ink-faint">Select a word or phrase to have it explained.</span>
+            )}
+          </div>
+        )}
+        <QuestionField onAsk={onAsk} placeholder="Ask about this page…" label="Your question" />
+        <div className="mt-4">
+          {threads.map((thread) => (
+            <ThreadView
+              key={thread.id}
+              thread={thread}
+              open={thread.id === openId}
+              onToggle={() => {
+                if (thread.id === openId) return setOpenId(null);
+                setOpenId(thread.id);
+                onShow(thread);
+              }}
+              onReply={(question) => reply(thread, question)}
+              onDelete={() => setDeleted(thread, true)}
+              onUndo={() => setDeleted(thread, false)}
+              back={back}
+            />
+          ))}
+          {(failed || (loaded && threads.length === 0)) && (
+            <p className="m-0 border-t border-rule pt-3 text-ink-faint">
+              {!failed
+                ? "No explanations yet for this lesson."
+                : offline
+                  ? "Your explanations are there again when you're online."
+                  : "Couldn't load your explanations."}
+            </p>
           )}
-          <QuestionField onAsk={ask} placeholder="Ask about this page…" label="Your question" />
         </div>
-        {threads.map((thread) => (
-          <ThreadView
-            key={thread.id}
-            thread={thread}
-            active={thread.id === active}
-            focus={thread.id === replyingTo}
-            onActivate={() => {
-              setReplyingTo(thread.id);
-              onActivate(thread.id);
-            }}
-            onReply={(question) => reply(thread, question)}
-          />
-        ))}
       </div>
     </SidePanel>
   );
