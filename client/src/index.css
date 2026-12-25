@@ -5,6 +5,10 @@
    ========================================================================== */
 
 :root {
+  /* "only", or Chrome on Android darkens the light themes by itself when the
+     phone is in dark mode */
+  color-scheme: only light;
+
   /* Warm paper palette */
   --paper: oklch(0.982 0.008 85);
   --paper-deep: oklch(0.955 0.012 82);
@@ -94,6 +98,8 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
+
   --paper: oklch(0.19 0.008 60);
   --paper-deep: oklch(0.22 0.01 60);
   --paper-ridge: oklch(0.27 0.012 60);
