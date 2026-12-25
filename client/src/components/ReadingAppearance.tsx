@@ -68,24 +68,27 @@ function Slider({
   );
 }
 
-export function ReadingAppearanceTitle() {
+export function ReadingAppearanceTitle({ inChat = false }: { inChat?: boolean }) {
   return (
     <div>
       <h2 className="display m-0 text-[20px] font-medium leading-tight text-ink">
         Reading appearance
       </h2>
       <div className="sans mt-0.5 text-[13px] text-ink-soft">
-        Applies to all chapters
+        {inChat ? "Applies to all chats and chapters" : "Applies to all chapters"}
       </div>
     </div>
   );
 }
 
-/** How lessons look: in the reader and in the settings */
+/** How lessons and chats look: in the reader, in chats and in the settings */
 export default function ReadingAppearance({
   className = "",
+  inChat = false,
 }: {
   className?: string;
+  /** Without what only changes lessons */
+  inChat?: boolean;
 }) {
   const { settings, update } = useReaderSettings();
   // Decided once, so that nothing moves away from under a finger
@@ -136,40 +139,44 @@ export default function ReadingAppearance({
         onChange={(v) => update("statusViz", v)}
         large={large}
       />
-      {/* Phones are narrower than any of these */}
-      <Choice
-        label="Column width"
-        options={WIDTHS}
-        value={settings.colWidth}
-        onChange={(v) => update("colWidth", v)}
-        large={large}
-        className="max-sm:hidden"
-      />
-      <Choice
-        label="Alignment"
-        options={ALIGNMENTS}
-        value={settings.textAlign}
-        onChange={(v) => update("textAlign", v)}
-        large={large}
-      />
-      <Slider
-        label="Paragraphs per page"
-        display={settings.paragraphsPerPage}
-        min={2}
-        max={30}
-        step={1}
-        value={settings.paragraphsPerPage}
-        onChange={(e) => update("paragraphsPerPage", Number(e.target.value))}
-        large={large}
-      />
-      {large && canHideStatusBar && (
-        <Choice
-          label="Clock and battery while reading"
-          options={STATUS_BAR}
-          value={settings.statusBar}
-          onChange={(v) => update("statusBar", v)}
-          large={large}
-        />
+      {!inChat && (
+        <>
+          {/* Phones are narrower than any of these */}
+          <Choice
+            label="Column width"
+            options={WIDTHS}
+            value={settings.colWidth}
+            onChange={(v) => update("colWidth", v)}
+            large={large}
+            className="max-sm:hidden"
+          />
+          <Choice
+            label="Alignment"
+            options={ALIGNMENTS}
+            value={settings.textAlign}
+            onChange={(v) => update("textAlign", v)}
+            large={large}
+          />
+          <Slider
+            label="Paragraphs per page"
+            display={settings.paragraphsPerPage}
+            min={2}
+            max={30}
+            step={1}
+            value={settings.paragraphsPerPage}
+            onChange={(e) => update("paragraphsPerPage", Number(e.target.value))}
+            large={large}
+          />
+          {large && canHideStatusBar && (
+            <Choice
+              label="Clock and battery while reading"
+              options={STATUS_BAR}
+              value={settings.statusBar}
+              onChange={(v) => update("statusBar", v)}
+              large={large}
+            />
+          )}
+        </>
       )}
     </div>
   );

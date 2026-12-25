@@ -17,6 +17,7 @@ import SaveLessonDialog from "../components/chat/SaveLessonDialog";
 import Turn, { findText, tokenOffsetOf } from "../components/chat/Turn";
 import Menu from "../components/Menu";
 import OfflineNotice from "../components/OfflineNotice";
+import ReadingAppearance, { ReadingAppearanceTitle } from "../components/ReadingAppearance";
 import RenameModal from "../components/RenameModal";
 import SidePanel from "../components/SidePanel";
 import ExplanationsPanel from "../components/reader/ExplanationsPanel";
@@ -36,7 +37,7 @@ const eyebrow = "mono text-[10px] uppercase tracking-[0.14em] text-ink-faint";
 /** Closer to the end than this, the page follows what Claude writes */
 const NEAR_END_PX = 120;
 
-function useStayAtEnd(contents: unknown) {
+function useStayAtEnd(contents: unknown, textStyle: unknown) {
   const atEnd = useRef(true);
   useEffect(() => {
     const onScroll = () => {
@@ -48,7 +49,7 @@ function useStayAtEnd(contents: unknown) {
   }, []);
   useLayoutEffect(() => {
     if (atEnd.current) window.scrollTo({ top: document.documentElement.scrollHeight });
-  }, [contents]);
+  }, [contents, textStyle]);
   return useCallback(() => {
     atEnd.current = true;
   }, []);
@@ -102,6 +103,8 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   const [picture, setPicture] = useState<string>();
   const [suggestions, setSuggestions] = useState<SuggestedReply[] | null>(null);
   const [showOptions, setShowOptions] = useState(false);
+  const [showAppearance, setShowAppearance] = useState(false);
+  const appearanceButtonRef = useRef<HTMLButtonElement>(null);
   const [showSave, setShowSave] = useState(false);
   const [showRename, setShowRename] = useState(false);
   const [explaining, setExplaining] = useState(false);
@@ -180,7 +183,15 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
     }
   };
 
-  const goToEnd = useStayAtEnd(turns);
+  const textStyle = useMemo(
+    () => ({
+      fontFamily: FONT_FAMILY_FOR_BODY_FONT[reader.bodyFont],
+      fontSize: reader.fontSize,
+      lineHeight: reader.lineHeight,
+    }),
+    [reader.bodyFont, reader.fontSize, reader.lineHeight],
+  );
+  const goToEnd = useStayAtEnd(turns, textStyle);
   useKeepAboveKeyboard();
   const { closeSelection } = words;
   const say = (message: Message) => {
@@ -243,15 +254,6 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
   const cameUp = (term: string) =>
     said.terms.has(term) || (term.includes(" ") && extractSentence(said.all, term) !== null);
 
-  const textStyle = useMemo(
-    () => ({
-      fontFamily: FONT_FAMILY_FOR_BODY_FONT[reader.bodyFont],
-      fontSize: reader.fontSize,
-      lineHeight: reader.lineHeight,
-    }),
-    [reader.bodyFont, reader.fontSize, reader.lineHeight],
-  );
-
   if (!chat || !turns) {
     if (isOfflineError(error))
       return <OfflineNotice>Claude needs a connection. You can still read your chapters.</OfflineNotice>;
@@ -271,6 +273,7 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
 
   const canFinish = !chat.finished && !running && turns.some((t) => t.text || t.imageUrl);
   const canSave = !running && turns.some((t) => t.reply);
+  const canSuggest = !!last?.reply && !running && !chat.finished;
   const answered = turns.findLast((t) => t.reply && t.state !== "running");
   const options = (
     <ChatOptions
@@ -402,28 +405,29 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
           </div>
 
           <div className="chat-composer before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-paper max-sm:before:hidden sticky bottom-0 z-20 -mx-1 bg-paper px-1 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2 max-sm:-mx-5 max-sm:border-t max-sm:border-rule max-sm:px-5 max-sm:pb-[calc(12px+env(safe-area-inset-bottom))] max-sm:pt-3">
-            {last?.reply && !running && !chat.finished && (
-              <div className="mb-2">
-                {suggestions ? (
-                  <div className="flex flex-col gap-2">
-                    {suggestions.map((s) => (
-                      <button
-                        key={s.text}
-                        onClick={() => {
-                          setText(s.text);
-                          setSuggestions(null);
-                        }}
-                        className="cursor-pointer rounded-[10px] border border-rule bg-paper-deep px-4 py-2.5 text-left text-[15px] leading-[1.4] text-ink hover:border-ink-ghost"
-                      >
-                        {s.text}
-                        <span className="mt-0.5 block text-[13px] italic text-ink-faint">
-                          {s.translation}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  !text && (
+            {canSuggest && suggestions ? (
+              <div className="mb-2 flex flex-col gap-2">
+                {suggestions.map((s) => (
+                  <button
+                    key={s.text}
+                    onClick={() => {
+                      setText(s.text);
+                      setSuggestions(null);
+                    }}
+                    className="cursor-pointer rounded-[10px] border border-rule bg-paper-deep px-4 py-2.5 text-left text-[15px] leading-[1.4] text-ink hover:border-ink-ghost"
+                  >
+                    {s.text}
+                    <span className="mt-0.5 block text-[13px] italic text-ink-faint">
+                      {s.translation}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              // Makes room for what is being written
+              !text && (
+                <div className="mb-2 flex items-center">
+                  {canSuggest && (
                     <button
                       onClick={() => suggest.mutate()}
                       disabled={suggest.isPending || offline}
@@ -431,9 +435,19 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
                     >
                       {suggest.isPending ? "Thinking of replies…" : "Help me reply"}
                     </button>
-                  )
-                )}
-              </div>
+                  )}
+                  <button
+                    ref={appearanceButtonRef}
+                    onClick={() => setShowAppearance((shown) => !shown)}
+                    aria-label="Reading appearance"
+                    title="Reading appearance"
+                    aria-expanded={showAppearance}
+                    className="btn btn-ghost -mr-3.5 ml-auto text-ink-soft!"
+                  >
+                    <span className="display text-[19px] font-medium leading-none">Aa</span>
+                  </button>
+                </div>
+              )
             )}
             <Composer
               text={text}
@@ -499,6 +513,16 @@ export default function ConversationPage({ chatId }: { chatId: string }) {
                 <PlanUsage usage={usage} />
               </div>
             )}
+          </SidePanel>
+        )}
+        {showAppearance && (
+          <SidePanel
+            label="Reading appearance"
+            title={<ReadingAppearanceTitle inChat />}
+            openerRef={appearanceButtonRef}
+            onClose={() => setShowAppearance(false)}
+          >
+            <ReadingAppearance inChat className="sm:max-lg:grid-cols-2" />
           </SidePanel>
         )}
         {showRename && (
