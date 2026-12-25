@@ -113,7 +113,15 @@ export async function explain(
     selection,
     question,
     position,
-  }: { lessonId: string; selection: string; question: string; position: number },
+    earlier,
+  }: {
+    lessonId: string;
+    selection: string;
+    question: string;
+    position: number;
+    /** Set when they ask more about an explanation */
+    earlier: { question: string; explanation: string }[];
+  },
 ): Promise<string> {
   const lesson = db
     .select({
@@ -144,6 +152,10 @@ export async function explain(
     text: [
       `<text title="${lesson.title}">\n${excerpt}\n</text>`,
       selection && `<selected>${selection}</selected>`,
+      earlier.length > 0 &&
+        `<earlier>\n${earlier
+          .map((e) => `${e.question ? `They asked: ${e.question}\n` : ""}You explained: ${e.explanation}`)
+          .join("\n")}\n</earlier>`,
       question ? `<question>${question}</question>` : "Explain what they selected.",
     ]
       .filter(Boolean)

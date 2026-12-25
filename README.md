@@ -69,7 +69,7 @@ Create your account with `sudo flute-user <username>`. The database and audio ar
 
 ### Chatting with Claude
 
-You can practise in a chat with Claude: about your lessons, with the words you are learning, or in a role-play. Words in the answers can be selected as in a lesson, and your mistakes are corrected. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
+You can practise in a chat with Claude: about your lessons, with the words you are learning, or in a role-play. Words in the answers can be selected as in a lesson, and your mistakes are corrected. While reading, Claude can explain what you select (press E), and you can ask more about it there. It's paid with your own Claude plan (Pro or Max) instead of an API key, so only one account can use it. Chatting stops at the plan's limit, and doesn't use paid extra usage.
 
 On NixOS:
 

@@ -17,6 +17,7 @@ interface Options {
   onPrevPage?: () => void;
   onNextPage?: () => void;
   onPlayTts?: () => void;
+  onExplain?: () => void;
 }
 
 function getTokenElements(container: HTMLElement): HTMLElement[] {
@@ -143,7 +144,7 @@ function copyText(text: string) {
 
 export function useReaderNavigation(
   textContainerRef: React.RefObject<HTMLDivElement | null>,
-  { popup, setPopup, closePhrasePopup, hoveredTokenIdxRef, getWord, onSetStatus, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts }: Options,
+  { popup, setPopup, closePhrasePopup, hoveredTokenIdxRef, getWord, onSetStatus, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts, onExplain }: Options,
 ) {
   const { bindings } = useKeybindings();
   const selectedIdxRef = useRef<number>(-1);
@@ -300,6 +301,11 @@ export function useReaderNavigation(
           break;
         }
 
+        case "explain": {
+          if (onExplain) onExplain();
+          break;
+        }
+
         case "copyWord": {
           const text = extractWord(container!, hoveredTokenIdxRef.current);
           if (text) copyText(text);
@@ -320,7 +326,7 @@ export function useReaderNavigation(
 
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
-  }, [bindings, popup, getWord, onSetStatus, closePhrasePopup, setPopup, textContainerRef, hoveredTokenIdxRef, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts]);
+  }, [bindings, popup, getWord, onSetStatus, closePhrasePopup, setPopup, textContainerRef, hoveredTokenIdxRef, onExpandPopup, onToggleTranslations, onClearTranslations, onPrevPage, onNextPage, onPlayTts, onExplain]);
 
   return { selectedIdxRef, syncSelectedIdx };
 }

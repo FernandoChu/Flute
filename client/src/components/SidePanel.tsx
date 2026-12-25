@@ -1,13 +1,16 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
+/** As in Tailwind's `lg`. Without that much room, panels are at the bottom. */
+const hasRoom = () => matchMedia("(width >= 64rem)").matches;
+
 /** Below the top bar. On screens without room for that, at the bottom. */
 export default function SidePanel({
   label,
   title,
   openerRef,
   onClose,
-  staysOpen = false,
+  docked = false,
   children,
 }: {
   label: string;
@@ -15,8 +18,11 @@ export default function SidePanel({
   /** The button that opened it, which also closes it */
   openerRef?: RefObject<HTMLElement | null>;
   onClose: () => void;
-  /** When pressing next to it, to use it together with the page */
-  staysOpen?: boolean;
+  /**
+   * Along the right side, and open until it's closed, to use it together with
+   * the page. That has to leave room for it: `--docked-panel`.
+   */
+  docked?: boolean;
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -35,13 +41,22 @@ export default function SidePanel({
       pressedOutside =
         !panelRef.current?.contains(target) && !opener?.contains(target);
     };
-    const onPointerUp = () => {
-      if (pressedOutside && !staysOpen) onCloseRef.current();
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pressedOutside || (docked && hasRoom())) return;
+      onCloseRef.current();
+      // Pressing the text only closes it, without selecting a word as well
+      if (hasRoom() || (e.target as Element).closest("a, button, label, input, select")) return;
+      const ignore = (click: MouseEvent) => {
+        click.preventDefault();
+        click.stopPropagation();
+      };
+      document.addEventListener("click", ignore, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener("click", ignore, true), 300);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       // While it stays open, Escape is also for what's next to it
       if (e.key !== "Escape") return;
-      if (staysOpen && !panelRef.current?.contains(e.target as Node)) return;
+      if (docked && hasRoom() && !panelRef.current?.contains(e.target as Node)) return;
       onCloseRef.current();
       opener?.focus();
     };
@@ -53,7 +68,7 @@ export default function SidePanel({
       document.removeEventListener("pointerup", onPointerUp);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [openerRef, staysOpen]);
+  }, [openerRef, docked]);
 
   return createPortal(
     <div
@@ -62,12 +77,14 @@ export default function SidePanel({
       aria-label={label}
       tabIndex={-1}
       className={
-        "nice-scroll fixed z-[60] overflow-y-auto overscroll-contain border-rule bg-paper-deep shadow-[var(--shadow-lg)] outline-none " +
-        "max-lg:inset-x-0 max-lg:bottom-[var(--bottom-bar)] max-lg:max-h-[52dvh] max-lg:rounded-t-[14px] max-lg:border-t " +
-        "lg:right-[max(32px,calc(50%-668px))] lg:top-[calc(66px+env(safe-area-inset-top))] lg:max-h-[calc(100dvh-82px)] lg:w-[304px] lg:rounded-xl lg:border"
+        "nice-scroll fixed z-[60] overflow-y-auto overscroll-contain border-rule bg-paper-deep outline-none " +
+        "max-lg:inset-x-0 max-lg:bottom-[var(--bottom-bar)] max-sm:has-[textarea:focus]:bottom-0 max-lg:max-h-[52dvh] max-lg:rounded-t-[14px] max-lg:border-t " +
+        (docked
+          ? "lg:bottom-0 lg:right-0 lg:top-[calc(58px+env(safe-area-inset-top))] lg:z-30 lg:w-[var(--docked-panel)] lg:border-l"
+          : "lg:right-[max(32px,calc(50%-668px))] lg:top-[calc(66px+env(safe-area-inset-top))] lg:max-h-[calc(100dvh-82px)] lg:w-[304px] lg:rounded-xl lg:border lg:shadow-[var(--shadow-lg)]")
       }
     >
-      <div className="mx-auto max-w-[680px] p-[18px] max-sm:px-5">
+      <div className={`mx-auto max-w-[680px] p-[18px] max-sm:px-5 ${docked ? "lg:px-6" : ""}`}>
         <div className="mb-3.5 flex items-start justify-between">
           {title}
           <button
@@ -76,7 +93,7 @@ export default function SidePanel({
               openerRef?.current?.focus();
             }}
             aria-label="Close"
-            className={`-mr-2.5 -mt-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0 text-[22px] leading-none text-ink-soft ${staysOpen ? "" : "lg:hidden"}`}
+            className={`-mr-2.5 -mt-2 h-11 w-11 cursor-pointer border-0 bg-transparent p-0 text-[22px] leading-none text-ink-soft ${docked ? "" : "lg:hidden"}`}
           >
             ×
           </button>

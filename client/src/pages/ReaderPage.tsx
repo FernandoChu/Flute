@@ -50,6 +50,9 @@ import {
 import { useReadingPosition } from "../hooks/useReadingPosition";
 import { useChatStatus } from "../hooks/useChatStatus";
 
+/** Words above this are behind the bar at the top */
+const TOP_BAR_PX = 58;
+
 interface SiblingLesson {
   id: string;
   title: string;
@@ -437,7 +440,7 @@ export default function ReaderPage({
 
   const positionRef = useRef(position);
   positionRef.current = position;
-  const { explanations, explain } = useExplanations(
+  const explanations = useExplanations(
     lessonId,
     useCallback(() => positionRef.current, []),
   );
@@ -460,16 +463,29 @@ export default function ReaderPage({
   });
   const { getWord, markKnown, closeSelection, clearTranslations } = text;
 
-  // The two panels are in the same place
+  // The text gets narrower next to the panel, so the same words can end up
+  // higher or lower. Scroll along with them.
+  const topWord = useRef<{ element: Element; top: number } | null>(null);
   const openAbout = (open: boolean) => {
+    const element = [
+      ...(textContainerRef.current?.querySelectorAll("[data-word-token]") ?? []),
+    ].find((el) => el.getBoundingClientRect().top > TOP_BAR_PX);
+    topWord.current = element
+      ? { element, top: element.getBoundingClientRect().top }
+      : null;
     setShowAbout(open);
+    // They are in the same place
     if (open) setShowAppearance(false);
   };
-  // Only on touchscreens. Elsewhere, the panel has a button for it.
+  useLayoutEffect(() => {
+    if (window.scrollY === 0 || !topWord.current?.element.isConnected) return;
+    const { element, top } = topWord.current;
+    window.scrollBy({ top: element.getBoundingClientRect().top - top, behavior: "instant" });
+  }, [showAbout]);
   const explainSelected = (selected: string) => {
     closeSelection();
     openAbout(true);
-    explain(selected.slice(0, CHAT_LIMITS.selection));
+    explanations.explain(selected.slice(0, CHAT_LIMITS.selection));
   };
 
   useEffect(closeSelection, [currentPage, closeSelection]);
@@ -583,6 +599,7 @@ export default function ReaderPage({
 
   return (
     <div
+      className={showAbout ? "lg:pr-[var(--docked-panel)]" : ""}
       style={{
         minHeight: "calc(100dvh - 58px - var(--bottom-bar))",
         position: "relative",
@@ -601,7 +618,7 @@ export default function ReaderPage({
         appearanceOpen={showAppearance}
         onAppearanceOpenChange={(open) => {
           setShowAppearance(open);
-          if (open) setShowAbout(false);
+          if (open && showAbout) openAbout(false);
         }}
         about={
           canChat
@@ -611,12 +628,11 @@ export default function ReaderPage({
       />
       {showAbout && (
         <LessonPanel
-          lessonId={lessonId}
+          {...explanations}
           selected={text.selected}
-          explanations={explanations}
-          onExplain={explain}
+          onExplain={explainSelected}
           openerRef={aboutButtonRef}
-          onClose={() => setShowAbout(false)}
+          onClose={() => openAbout(false)}
         />
       )}
 
@@ -746,7 +762,7 @@ export default function ReaderPage({
         {/* Reader body */}
         <div
           className="reader-column px-12 pb-[120px] pt-9 max-sm:px-5 max-sm:pt-6"
-          data-beside-panel={showAppearance || showAbout || undefined}
+          data-beside-panel={showAppearance || undefined}
           style={{
             "--col": colMax,
             maxWidth: colMax,

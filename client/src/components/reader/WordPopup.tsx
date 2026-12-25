@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { WordStatus } from "shared";
 import type { Word } from "shared";
+import { useShortcut } from "../../hooks/useKeybindings";
 import type { WordChanges } from "../../hooks/useWordStatuses";
 import PlayIcon from "./PlayIcon";
 import StatusButtons from "./StatusButtons";
@@ -19,6 +20,7 @@ interface WordPopupProps {
   onUpdateWord: (data: WordChanges) => void;
   onClose: () => void;
   onPlay?: () => void;
+  onExplain?: () => void;
 }
 
 export default function WordPopup({
@@ -29,7 +31,9 @@ export default function WordPopup({
   onUpdateWord,
   onClose,
   onPlay,
+  onExplain,
 }: WordPopupProps) {
+  const explainKey = useShortcut("explain");
   const [translation, setTranslation] = useState(word?.translation ?? "");
   const [notes, setNotes] = useState(word?.notes ?? "");
   const popupRef = useRef<HTMLDivElement>(null);
@@ -187,9 +191,23 @@ export default function WordPopup({
         />
       </div>
 
-      {dictionaryLinks && dictionaryLinks.length > 0 && (
+      {(onExplain || !!dictionaryLinks?.length) && (
         <div className="flex flex-wrap gap-1.5 border-t border-rule-soft px-4 pb-3.5 pt-2.5">
-          {dictionaryLinks.map((dict, i) => (
+          {onExplain && (
+            <button
+              onClick={() => {
+                closeRef.current();
+                onExplain();
+              }}
+              className="chip cursor-pointer"
+            >
+              Explain
+              {explainKey && (
+                <span className="text-ink-faint pointer-coarse:hidden">{explainKey}</span>
+              )}
+            </button>
+          )}
+          {dictionaryLinks?.map((dict, i) => (
             <a
               key={i}
               href={dict.urlTemplate.replace(

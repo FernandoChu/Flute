@@ -39,6 +39,8 @@ export default function Composer({
   onSend,
   onStop,
   placeholder,
+  label = "Your message",
+  maxLength = CHAT_LIMITS.message,
   busy = false,
   autoFocus = false,
   pickPicture,
@@ -46,12 +48,15 @@ export default function Composer({
 }: {
   text: string;
   onTextChange: (text: string) => void;
-  picture: string | undefined;
-  onPictureChange: (picture: string | undefined) => void;
+  picture?: string;
+  /** Without this, there's only text */
+  onPictureChange?: (picture: string | undefined) => void;
   onSend: (message: Message) => void;
   /** Given while Claude is answering */
   onStop?: () => void;
   placeholder: string;
+  label?: string;
+  maxLength?: number;
   /** A message can be written, but not sent */
   busy?: boolean;
   autoFocus?: boolean;
@@ -100,7 +105,7 @@ export default function Composer({
   useEffect(() => pickPicture?.(() => fileRef.current?.click()), [pickPicture]);
 
   const addPicture = async (file: Blob | undefined) => {
-    if (!file) return;
+    if (!file || !onPictureChange) return;
     try {
       onPictureChange(await shrinkPicture(file));
       if (!isTouch()) textRef.current?.focus();
@@ -130,7 +135,7 @@ export default function Composer({
           />
           <button
             type="button"
-            onClick={() => onPictureChange(undefined)}
+            onClick={() => onPictureChange?.(undefined)}
             aria-label="Remove picture"
             className="absolute -right-2.5 -top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-rule bg-paper p-0 text-[16px] leading-none text-ink"
           >
@@ -149,23 +154,25 @@ export default function Composer({
             e.target.value = "";
           }}
         />
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          aria-label="Add a picture"
-          title="Add a picture"
-          className={`${button} ${long ? "mr-auto" : ""}`}
-        >
-          <Icon>
-            <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A1.5 1.5 0 0 1 20 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
-            <circle cx="12" cy="12.5" r="3.5" />
-          </Icon>
-        </button>
+        {onPictureChange && (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Add a picture"
+            title="Add a picture"
+            className={`${button} ${long ? "mr-auto" : ""}`}
+          >
+            <Icon>
+              <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H8l1.5-2h5L16 6h2.5A1.5 1.5 0 0 1 20 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" />
+              <circle cx="12" cy="12.5" r="3.5" />
+            </Icon>
+          </button>
+        )}
         <textarea
           ref={textRef}
           value={text}
           rows={1}
-          maxLength={CHAT_LIMITS.message}
+          maxLength={maxLength}
           onChange={(e) => onTextChange(e.target.value)}
           onPaste={(e) => {
             const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
@@ -181,9 +188,9 @@ export default function Composer({
             send();
           }}
           placeholder={offline ? "You're offline" : placeholder}
-          aria-label="Your message"
+          aria-label={label}
           className={`sans nice-scroll min-h-10 min-w-0 resize-none border-0 bg-transparent py-2 text-[15px] leading-6 text-ink ${
-            long ? "order-first basis-full px-2.5" : "flex-1 px-1.5"
+            long ? "order-first basis-full px-2.5" : `flex-1 ${onPictureChange ? "px-1.5" : "px-2.5"}`
           }`}
         />
         {onSettings && (

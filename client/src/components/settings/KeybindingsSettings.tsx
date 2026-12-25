@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { useChatStatus } from "../../hooks/useChatStatus";
 import { useKeybindings, type KeyBinding } from "../../hooks/useKeybindings";
 
 const GROUPS: { key: KeyBinding["group"]; label: string }[] = [
@@ -10,6 +11,7 @@ const GROUPS: { key: KeyBinding["group"]; label: string }[] = [
 
 export default function KeybindingsSettings() {
   const { bindings, updateBinding, resetDefaults } = useKeybindings();
+  const { enabled: canChat } = useChatStatus();
   const [capturing, setCapturing] = useState<string | null>(null);
 
   const handleKeyCapture = (action: string, e: React.KeyboardEvent) => {
@@ -67,7 +69,9 @@ export default function KeybindingsSettings() {
       </div>
 
       {GROUPS.map((group) => {
-        const groupBindings = bindings.filter((b) => b.group === group.key);
+        const groupBindings = bindings.filter(
+          (b) => b.group === group.key && (canChat || b.action !== "explain"),
+        );
         if (groupBindings.length === 0) return null;
         return (
           <Fragment key={group.key}>

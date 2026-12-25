@@ -106,9 +106,9 @@ const toSummary = (chat: ChatRow): ChatSummary => ({
 });
 
 /** The user's chats, latest first. Only those about one lesson, if given. */
-export function listChats(userId: string, lessonId?: string): ChatSummary[] {
+export function listChats(userId: string): ChatSummary[] {
   return selectChats()
-    .where(and(eq(chats.userId, userId), lessonId ? eq(chats.lessonId, lessonId) : undefined))
+    .where(eq(chats.userId, userId))
     .orderBy(desc(chats.updatedAt))
     .all()
     .map(toSummary);

@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import ReadingAppearance, { ReadingAppearanceTitle } from "../ReadingAppearance";
 import SidePanel from "../SidePanel";
 import { CHAT_ICON } from "../NavBar";
+import { useShortcut } from "../../hooks/useKeybindings";
 
 interface Props {
   toolsSlot: HTMLElement | null;
@@ -67,6 +68,7 @@ export default function ReadingControls({
   const eyeLabel = translationsShown ? "Hide translations" : "Show translations";
   const eye = <Icon d={translationsShown ? EYE : EYE + "M4 4l16 16"} />;
 
+  const explainKey = useShortcut("explain");
   const toggleAppearance = (e: React.MouseEvent<HTMLButtonElement>) => {
     openerRef.current = e.currentTarget;
     onAppearanceOpenChange(!appearanceOpen);
@@ -82,7 +84,11 @@ export default function ReadingControls({
                 ref={about.ref}
                 onClick={about.onToggle}
                 aria-label="About this lesson"
-                title="About this lesson"
+                title={
+                  explainKey
+                    ? `About this lesson (${explainKey.toUpperCase()} explains what you select)`
+                    : "About this lesson"
+                }
                 aria-expanded={about.open}
                 className={`${topButton} ${about.open ? "bg-paper-sunk" : "bg-transparent"}`}
               >

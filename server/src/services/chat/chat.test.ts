@@ -546,7 +546,6 @@ describe("lessons", () => {
     expect(instructions).toContain("HIER");
     expect(tools.map((t) => t.name)).toEqual(["read_lesson"]);
     expect(tools[0].run({ part: 99 })).toStartWith("Part 4 of 4:\nB");
-    expect(await call<ChatSummary[]>("GET", `?lessonId=${lesson.id}`)).toHaveLength(1);
 
     // It outlives the lesson
     db.delete(lessons).where(eq(lessons.id, lesson.id)).run();
@@ -563,6 +562,22 @@ describe("lessons", () => {
     ).toEqual({ explanation: "It's pouring." });
     expect(claude.questions[0].text).toContain("<selected>regent pijpenstelen</selected>");
     expect(call("POST", "/explain", { lessonId: lesson.id })).rejects.toThrow("400");
+
+    // And asked more about
+    const more = {
+      lessonId: lesson.id,
+      selection: "regent pijpenstelen",
+      earlier: [{ question: "", explanation: "It's pouring." }],
+    };
+    claude.answers = [{ explanation: "The stems of clay pipes." }];
+    expect(await call<object>("POST", "/explain", { ...more, question: "What are pijpenstelen?" })).toEqual({
+      explanation: "The stems of clay pipes.",
+    });
+    const { text } = claude.questions[1];
+    expect(text).toContain("<selected>regent pijpenstelen</selected>");
+    expect(text).toContain("You explained: It's pouring.");
+    expect(text).toContain("<question>What are pijpenstelen?</question>");
+    expect(call("POST", "/explain", more)).rejects.toThrow("400");
   });
 
   it("can be made of a chat, with corrected messages", async () => {

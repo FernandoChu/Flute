@@ -197,6 +197,8 @@ export const CHAT_LIMITS = {
   /** Characters that can be explained at once */
   selection: 1_500,
   question: 500,
+  /** Earlier questions about an explanation that Claude gets with the next one */
+  followUps: 10,
   /** Bytes of a picture, once the browser made it smaller */
   image: 3_000_000,
 } as const;

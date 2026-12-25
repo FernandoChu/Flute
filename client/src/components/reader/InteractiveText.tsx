@@ -57,7 +57,7 @@ export function useInteractiveText({
   findSentence: (term: string) => string | null;
   onPrevPage?: () => void;
   onNextPage?: () => void;
-  /** Adds a button for this on touchscreens */
+  /** Adds a shortcut and buttons for this */
   onExplain?: (text: string) => void;
 }) {
   const [popup, setPopup] = useState<Target | null>(null);
@@ -128,6 +128,7 @@ export function useInteractiveText({
   const handleSetPopup = useCallback((p: Target | null) => {
     setPopup(p);
     setWordPopupTarget(null);
+    setPhraseTarget(null);
   }, []);
 
   const {
@@ -205,6 +206,7 @@ export function useInteractiveText({
     if (popup) lastPhraseRef.current = popup.term;
   }, [popup]);
 
+  const selected = popup?.term ?? phraseTarget?.phrase ?? null;
   const { syncSelectedIdx } = useReaderNavigation(containerRef, {
     popup,
     setPopup: handleSetPopup,
@@ -218,12 +220,16 @@ export function useInteractiveText({
     onPrevPage,
     onNextPage,
     onPlayTts: handlePlayTts,
+    onExplain: () => {
+      if (selected) onExplain?.(selected);
+    },
   });
 
   function openDetails(element: HTMLElement) {
     const term = element.dataset.wordText ?? element.textContent ?? "";
     syncSelectedIdx(element);
     closePhrasePopup();
+    setPhraseTarget(null);
     setPopup({ term, element });
     setWordPopupTarget({ term, element });
   }
@@ -361,6 +367,7 @@ export function useInteractiveText({
       closePhrasePopup();
       syncSelectedIdx(element);
       setWordPopupTarget(null);
+      setPhraseTarget(null);
       setShowTranslations(true);
       // Clicking the same word again deselects it. Compare positions, because
       // the text can contain the word more than once.
@@ -452,6 +459,7 @@ export function useInteractiveText({
           onUpdateWord={handleUpdateWord}
           onClose={() => setWordPopupTarget(null)}
           onPlay={() => playTtsText(wordPopupTarget.term)}
+          onExplain={onExplain && (() => onExplain(wordPopupTarget.term))}
         />
       )}
     </>
@@ -473,7 +481,7 @@ export function useInteractiveText({
     /** Read a text out loud */
     play: playTtsText,
     /** The selected word or phrase */
-    selected: popup?.term ?? selectedPhrase?.phrase ?? null,
+    selected,
     closeSelection,
     translationsShown: showTranslations,
     toggleTranslations,

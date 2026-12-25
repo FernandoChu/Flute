@@ -36,6 +36,8 @@ const DEFAULT_BINDINGS: KeyBinding[] = [
   { action: "copyParagraph", label: "Copy hovered paragraph", group: "copy", key: "", enabled: false },
   // Audio
   { action: "playTts", label: "Play TTS for current phrase", group: "audio", key: "p", enabled: true },
+  // Last, so that a key that was already chosen for something else keeps doing that
+  { action: "explain", label: "Explain with Claude", group: "navigation", key: "e", enabled: true },
 ];
 
 const STORAGE_KEY = "readerKeybindings";
@@ -93,6 +95,12 @@ export function useKeybindings() {
   }, []);
 
   return { bindings: current, updateBinding, resetDefaults };
+}
+
+/** The key for an action, if it has one */
+export function useShortcut(action: string): string | undefined {
+  const binding = useKeybindings().bindings.find((b) => b.action === action);
+  return binding?.enabled && binding.key ? binding.key : undefined;
 }
 
 /** Build a combo string from a KeyboardEvent, e.g. "Shift+PageDown" or "t" */

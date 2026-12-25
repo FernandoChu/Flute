@@ -89,8 +89,16 @@ const explainBody = z
     selection: text(CHAT_LIMITS.selection).default(""),
     question: text(CHAT_LIMITS.question).default(""),
     position: z.number().int().min(0).default(0),
+    // What was asked and explained before, when this is a follow-up question
+    earlier: z
+      .array(z.object({ question: text(CHAT_LIMITS.question), explanation: z.string().max(10_000) }))
+      .max(CHAT_LIMITS.followUps)
+      .default([]),
   })
-  .refine((body) => body.selection || body.question, "Select a text or ask something");
+  .refine(
+    (body) => body.question || (body.selection && body.earlier.length === 0),
+    "Select a text or ask something",
+  );
 router.post(
   "/explain",
   chatRateLimit,
@@ -102,15 +110,10 @@ router.post(
   }),
 );
 
-// GET /api/chats?lessonId
+// GET /api/chats
 router.get(
   "/",
-  respond((req) =>
-    listChats(
-      req.user.id,
-      typeof req.query.lessonId === "string" ? req.query.lessonId : undefined,
-    ),
-  ),
+  respond((req) => listChats(req.user.id)),
 );
 
 // POST /api/chats
