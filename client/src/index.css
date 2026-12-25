@@ -5,8 +5,7 @@
    ========================================================================== */
 
 :root {
-  /* "only", or Chrome on Android darkens the light themes by itself when the
-     phone is in dark mode */
+  /* "only", or browsers that darken websites also change the colors of Flute */
   color-scheme: only light;
 
   /* Warm paper palette */
@@ -98,7 +97,7 @@
 }
 
 [data-theme="dark"] {
-  color-scheme: dark;
+  color-scheme: only dark;
 
   --paper: oklch(0.19 0.008 60);
   --paper-deep: oklch(0.22 0.01 60);

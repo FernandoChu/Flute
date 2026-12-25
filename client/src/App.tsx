@@ -23,6 +23,17 @@ const THEME_COLORS: Record<Theme, string> = {
   dark: "#171310",
 };
 
+/**
+ * Android colors the bar at the bottom of installed apps with the manifest, and
+ * not with the page. So there is one for each theme, with the colors above. It
+ * uses the one from when Flute was installed, or when the browser updates it.
+ */
+const MANIFESTS: Record<Theme, string> = {
+  paper: "/manifest.webmanifest",
+  sepia: "/manifest-sepia.webmanifest",
+  dark: "/manifest-dark.webmanifest",
+};
+
 /** What to load again after being offline. Not a review that is going on. */
 const RELOADED = [
   "chats",
@@ -50,6 +61,9 @@ export default function App() {
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", THEME_COLORS[settings.theme]);
+    document
+      .querySelector('link[rel="manifest"]')
+      ?.setAttribute("href", MANIFESTS[settings.theme]);
   }, [settings.theme]);
 
   // The session may have ended since the last visit. If so, this request fails
