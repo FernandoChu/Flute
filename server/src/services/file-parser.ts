@@ -1,6 +1,6 @@
 import { writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { randomUUID } from "node:crypto";
 import { EPub } from "epub2";
 import SrtParser from "srt-parser-2";
@@ -109,6 +109,113 @@ export function htmlToText(html: string): string {
   );
 }
 
+interface EpubFile {
+  href: string;
+  /** What is inside <body> */
+  html: string;
+}
+
+interface TocEntry {
+  title: string;
+  /** Path in the epub, with the place in the file after a "#" */
+  href: string;
+}
+
+const BLOCK_TAG =
+  /<\/?(?:p|div|h[1-6]|blockquote|[ou]l|li|table|tr|dl|dt|dd|section|article|header|figure|figcaption|pre|body)\b[^>]*>/gi;
+
+/** Text above the place of a chapter, such as its number, belongs to it if it's shorter */
+const MAX_TEXT_ABOVE = 100;
+
+/** Read the table of contents, in the format of EPUB 2 (ncx) or 3 (nav) */
+export function parseToc(source: string, path: string): TocEntry[] {
+  const xml = source.replace(/<!--[\s\S]*?-->/g, "");
+  const nav = /<nav\b[^>]*epub:type\s*=\s*["'][^"']*\btoc\b[\s\S]*?<\/nav>/i.exec(xml)?.[0];
+  const entries = nav
+    ? nav.matchAll(/<a\b[^>]*?\shref\s*=\s*(["'])(?<href>.*?)\1[^>]*>(?<title>[\s\S]*?)<\/a>/gi)
+    : // Leave out the list of pages, which looks the same
+      xml.replace(/<(\w+:)?pageList\b[\s\S]*?<\/\1pageList>/gi, "").matchAll(
+        /<(?:\w+:)?navLabel\b[^>]*>(?<title>[\s\S]*?)<\/(?:\w+:)?navLabel>\s*<(?:\w+:)?content\b[^>]*?\ssrc\s*=\s*(["'])(?<href>.*?)\2/gi,
+      );
+  return [...entries].map(({ groups }) => ({
+    title: htmlToText(groups!.title).replace(/\s+/g, " "),
+    href: posix.join(posix.dirname(path), decodeUri(decodeEntities(groups!.href))),
+  }));
+}
+
+function decodeUri(uri: string): string {
+  try {
+    return decodeURIComponent(uri);
+  } catch {
+    return uri;
+  }
+}
+
+/** Where in a file a chapter starts, or undefined if the file doesn't have that place */
+function findPlace(html: string, id: string): number | undefined {
+  if (!id) return 0;
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tag = new RegExp(`<[^>]*\\s(?:id|name)\\s*=\\s*(["'])${escaped}\\1[^>]*>`, "i").exec(html);
+  if (!tag) return undefined;
+  // Don't cut a heading or paragraph in two
+  const above = html.slice(0, tag.index);
+  const block = [...above.matchAll(BLOCK_TAG)].at(-1);
+  let place = tag.index;
+  if (block && !tag[0].match(BLOCK_TAG))
+    place = block.index + (block[0].startsWith("</") ? block[0].length : 0);
+  return htmlToText(html.slice(0, place)).length < MAX_TEXT_ABOVE ? 0 : place;
+}
+
+/** The first line, shortened if it's too long for a title */
+function titleFromText(text: string): string {
+  const line = text.split("\n", 1)[0];
+  return line.length <= 80 ? line : `${line.slice(0, 60).replace(/\s+\S*$/, "")}…`;
+}
+
+/**
+ * Make a lesson of each chapter in the table of contents. A chapter can cover
+ * several files, or start in the middle of one. Files before the first chapter,
+ * or all of them without a table of contents, are lessons of their own.
+ */
+export function splitChapters(files: EpubFile[], toc: TocEntry[]): ParsedLesson[] {
+  const starts = files.map(() => new Map<number, string[]>());
+  for (const { title, href } of toc) {
+    const [path, id = ""] = href.split(/#(.*)/s);
+    const file = files.findIndex((f) => f.href === path);
+    if (file < 0 || !title) continue;
+    const place = findPlace(files[file].html, id) ?? 0;
+    const titles = starts[file].get(place) ?? [];
+    if (!titles.includes(title)) starts[file].set(place, [...titles, title]);
+  }
+  // With a single entry, such as "Start", the whole book would be one lesson
+  const useToc = starts.reduce((n, places) => n + places.size, 0) > 1;
+
+  const parts: { title?: string; texts: string[] }[] = [];
+  let inChapter = false;
+  files.forEach(({ html }, i) => {
+    const places = useToc ? [...starts[i]].sort(([a], [b]) => a - b) : [];
+    const first = htmlToText(html.slice(0, places[0]?.[0]));
+    if (inChapter) parts.at(-1)!.texts.push(first);
+    else parts.push({ texts: [first] });
+    places.forEach(([place, titles], j) => {
+      const text = htmlToText(html.slice(place, places[j + 1]?.[0]));
+      parts.push({ title: titles.join(": "), texts: [text] });
+      inChapter = true;
+    });
+  });
+
+  const lessons: ParsedLesson[] = [];
+  for (const { title, texts } of parts) {
+    const textContent = texts.filter(Boolean).join("\n\n");
+    if (!textContent) continue;
+    lessons.push({
+      title: title || titleFromText(textContent),
+      textContent,
+    });
+  }
+  return lessons;
+}
+
 export async function parseEpub(buffer: Buffer): Promise<ParsedLesson[]> {
   // epub2 requires a file path, so write buffer to a temp file
   const tempPath = join(tmpdir(), `flute-${randomUUID()}.epub`);
@@ -116,23 +223,32 @@ export async function parseEpub(buffer: Buffer): Promise<ParsedLesson[]> {
 
   try {
     const epub = await EPub.createAsync(tempPath);
-    const lessons: ParsedLesson[] = [];
+    const read = async (id: string) => (await epub.getFileAsync(id))[0].toString("utf-8");
 
-    for (const chapter of epub.flow) {
-      if (!chapter.id) continue;
+    const files: EpubFile[] = [];
+    for (const { id, href, "media-type": type } of epub.flow as Record<string, string | undefined>[]) {
+      if (!id || !href || !/html|xml/.test(type ?? "")) continue;
       try {
-        const raw = await epub.getChapterAsync(chapter.id);
-        const text = htmlToText(raw);
-        if (text.length > 0) {
-          const title = chapter.title || `Chapter ${lessons.length + 1}`;
-          lessons.push({ title, textContent: text });
-        }
+        const source = (await read(id)).replace(
+          /<!--[\s\S]*?-->|<(script|style|head)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/gi,
+          "",
+        );
+        files.push({ href: decodeUri(href), html: source });
       } catch {
-        // Skip chapters that can't be read
+        // Skip files that can't be read
       }
     }
 
-    return lessons;
+    let toc: TocEntry[] = [];
+    for (const { id, href, "media-type": type, properties } of Object.values(
+      epub.manifest,
+    ) as Record<string, string | undefined>[]) {
+      if (!id || !href) continue;
+      if (type !== "application/x-dtbncx+xml" && !properties?.split(" ").includes("nav")) continue;
+      const entries = await read(id).then((xml) => parseToc(xml, decodeUri(href)), () => []);
+      if (entries.length > toc.length) toc = entries;
+    }
+    return splitChapters(files, toc);
   } finally {
     try {
       unlinkSync(tempPath);
