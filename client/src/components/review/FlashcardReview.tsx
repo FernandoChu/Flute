@@ -4,6 +4,7 @@ import { apiFetch, isUsageLimitError } from "../../lib/api";
 import { useToast } from "../Toast";
 import HighlightedSentence from "../common/HighlightedSentence";
 import PronounceButton from "./PronounceButton";
+import SavingCover, { type Saving } from "./SavingCover";
 
 interface ReviewItem {
   wordId: string;
@@ -41,8 +42,7 @@ interface FlashcardReviewProps {
   item: ReviewItem;
   /** Show the answer right away, because it was already seen */
   startFlipped: boolean;
-  /** The rating that is being saved, or taken back */
-  saving: number | "undo" | null;
+  saving: Saving;
   onRate: (rating: number) => void;
   onUpdate: (edits: WordEdits) => Promise<void>;
 }
@@ -232,6 +232,7 @@ export default function FlashcardReview({
           !flipped && !editing ? "cursor-pointer" : "cursor-default"
         }`}
       >
+        <SavingCover saving={savingRating} />
         {/* Corner meta */}
         <div className="mono absolute left-6 top-5 text-[10px] uppercase tracking-[0.1em] text-ink-faint">
           {item.word.language.name}

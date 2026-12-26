@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../../lib/api";
 import HighlightedSentence from "../common/HighlightedSentence";
 import PronounceButton from "./PronounceButton";
+import SavingCover, { type Saving } from "./SavingCover";
 
 interface ReviewItem {
   wordId: string;
@@ -16,8 +17,7 @@ interface ReviewItem {
 
 interface MultipleChoiceReviewProps {
   item: ReviewItem;
-  /** Whether the answer is being saved, or taken back */
-  saving: boolean;
+  saving: Saving;
   onRate: (rating: number) => Promise<boolean>;
 }
 
@@ -111,6 +111,7 @@ export default function MultipleChoiceReview({
           position: "relative",
         }}
       >
+        <SavingCover saving={saving} />
         <div
           className="mono"
           style={{
@@ -232,7 +233,6 @@ export default function MultipleChoiceReview({
           {correct
             ? "Correct."
             : `The answer is "${correctAnswer}"`}
-          {saving && <span className="text-ink-faint"> Saving…</span>}
         </p>
       )}
     </div>

@@ -5,6 +5,7 @@ import { apiFetch } from "../lib/api";
 import { DUE_COUNT_KEY, useDueCount } from "../hooks/useDueCount";
 import { setReviewFilters, useReviewFilters } from "../hooks/useReviewFilters";
 import { useIsOffline } from "../lib/offline/connection";
+import type { Saving } from "../components/review/SavingCover";
 import OfflineNotice from "../components/OfflineNotice";
 import { useToast } from "../components/Toast";
 import FlashcardReview from "../components/review/FlashcardReview";
@@ -142,8 +143,7 @@ export default function ReviewPage() {
 
   // Returns whether the rating was saved
   const isRatingRef = useRef(false);
-  /** What the server is saving */
-  const [saving, setSaving] = useState<number | "undo" | null>(null);
+  const [saving, setSaving] = useState<Saving>(null);
   const handleRate = useCallback(
     async (rating: number): Promise<boolean> => {
       // A second key press would rate this card twice and skip the next one
@@ -584,7 +584,7 @@ export default function ReviewPage() {
           onUpdate={handleUpdate}
         />
       ) : (
-        <MultipleChoiceReview item={currentItem} saving={saving !== null} onRate={handleRate} />
+        <MultipleChoiceReview item={currentItem} saving={saving} onRate={handleRate} />
       )}
     </div>
   );
