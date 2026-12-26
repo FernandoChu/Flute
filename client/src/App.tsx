@@ -10,6 +10,7 @@ import ReviewPage from "./pages/ReviewPage";
 import ChatPage from "./pages/ChatPage";
 import ConversationPage from "./pages/ConversationPage";
 import ProtectedRoute from "./components/ProtectedRoute";
+import BusyBar from "./components/BusyBar";
 import NavBar, { TabBar } from "./components/NavBar";
 import { useAuth } from "./hooks/useAuth";
 import { useHiddenStatusBar } from "./hooks/useHiddenStatusBar";
@@ -89,6 +90,7 @@ export default function App() {
       className={`min-h-screen ${isLoggedIn ? "pb-[var(--bottom-bar)]" : ""}`}
       style={{ background: "var(--paper)", color: "var(--ink)" }}
     >
+      <BusyBar />
       {isLoggedIn && <NavBar readingToolsRef={setReadingTools} />}
       {/* The reader has a bar of its own, and a chat its field to write in */}
       {isLoggedIn && !isReading && !isChatting && <TabBar />}

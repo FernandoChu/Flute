@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { apiRequest } from "../lib/api";
+import { whileBusy } from "../lib/busy";
 
 /**
  * Returns a function that plays the pronunciation of a text. Starting another
@@ -36,11 +37,12 @@ export function useSpeech(
       try {
         let blobUrl = cacheRef.current.get(cacheKey);
         if (!blobUrl) {
-          const res = await apiRequest("/tts/speak", {
-            method: "POST",
-            body: JSON.stringify({ text, lang: langCode }),
-          });
-          const blob = await res.blob();
+          const blob = await whileBusy(
+            apiRequest("/tts/speak", {
+              method: "POST",
+              body: JSON.stringify({ text, lang: langCode }),
+            }).then((res) => res.blob()),
+          );
           // Something else was played, or the page was closed
           if (request !== requestRef.current) return;
           blobUrl = URL.createObjectURL(blob);

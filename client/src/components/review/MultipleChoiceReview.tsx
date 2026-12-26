@@ -16,6 +16,8 @@ interface ReviewItem {
 
 interface MultipleChoiceReviewProps {
   item: ReviewItem;
+  /** Whether the answer is being saved, or taken back */
+  saving: boolean;
   onRate: (rating: number) => Promise<boolean>;
 }
 
@@ -26,6 +28,7 @@ interface Distractor {
 
 export default function MultipleChoiceReview({
   item,
+  saving,
   onRate,
 }: MultipleChoiceReviewProps) {
   const [choices, setChoices] = useState<string[]>([]);
@@ -160,6 +163,11 @@ export default function MultipleChoiceReview({
       </div>
 
       <div style={{ display: "grid", gap: 10 }}>
+        {choices.length === 0 && (
+          <p className="mono m-0 py-4 text-center text-[12px] tracking-[0.06em] text-ink-faint">
+            Loading choices…
+          </p>
+        )}
         {choices.map((choice, i) => {
           const isCorrect = choice === correctAnswer;
           const isSelected = selected === choice;
@@ -224,6 +232,7 @@ export default function MultipleChoiceReview({
           {correct
             ? "Correct."
             : `The answer is "${correctAnswer}"`}
+          {saving && <span className="text-ink-faint"> Saving…</span>}
         </p>
       )}
     </div>

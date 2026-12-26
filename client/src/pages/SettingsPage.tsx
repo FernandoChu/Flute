@@ -961,18 +961,14 @@ export default function SettingsPage() {
         body: JSON.stringify(data),
       }),
     onError: onKeyError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["api-keys"] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (provider: string) =>
       apiFetch(`/settings/api-keys/${provider}`, { method: "DELETE" }),
     onError: onKeyError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["api-keys"] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["api-keys"] }),
   });
 
   const handleTest = async () => {

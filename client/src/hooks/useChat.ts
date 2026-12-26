@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Chat, ChatEvent, ChatStatus, ChatTurn } from "shared";
 import { ApiError, apiFetch, apiRequest } from "../lib/api";
+import { whileBusy } from "../lib/busy";
 import { randomId, takeFirstMessage, type Message } from "../lib/chat-draft";
 import { isOffline, subscribeToConnection } from "../lib/offline/connection";
 import { useToast } from "../components/Toast";
@@ -172,9 +173,9 @@ export function useChat(
 
   const stop = useCallback(
     (turn: ChatTurn) => {
-      apiFetch(`/chats/${chatId}/turns/${turn.id}/stop`, { method: "POST" }).catch(
-        (err: Error) => toast(err.message, "error"),
-      );
+      whileBusy(
+        apiFetch(`/chats/${chatId}/turns/${turn.id}/stop`, { method: "POST" }),
+      ).catch((err: Error) => toast(err.message, "error"));
     },
     [chatId, toast],
   );

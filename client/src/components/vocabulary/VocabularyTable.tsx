@@ -25,7 +25,9 @@ interface VocabularyTableProps {
   onSort: (field: string) => void;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: () => void;
-  onWordUpdated: () => void;
+  onWordUpdated: () => Promise<void>;
+  /** These words are about to be replaced by others */
+  busy: boolean;
 }
 
 const STATUS_OPTIONS = [
@@ -70,6 +72,7 @@ export default function VocabularyTable({
   onToggleSelect,
   onToggleSelectAll,
   onWordUpdated,
+  busy,
 }: VocabularyTableProps) {
   const { toast } = useToast();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -86,18 +89,29 @@ export default function VocabularyTable({
     setEditContextTranslation(word.contextSentenceTranslation ?? "");
   };
 
-  const updateWord = async (wordId: string, data: object) => {
+  /** The words that are being saved, with their new status if that changes */
+  const [saving, setSaving] = useState(new Map<string, number | undefined>());
+
+  const updateWord = async (wordId: string, data: { status?: number; [field: string]: unknown }) => {
+    if (saving.has(wordId)) return false;
+    setSaving((prev) => new Map(prev).set(wordId, data.status));
     try {
       await apiFetch(`/words/${wordId}`, {
         method: "PUT",
         body: JSON.stringify(data),
       });
+      await onWordUpdated();
+      return true;
     } catch (err) {
       toast((err as Error).message, "error");
       return false;
+    } finally {
+      setSaving((prev) => {
+        const next = new Map(prev);
+        next.delete(wordId);
+        return next;
+      });
     }
-    onWordUpdated();
-    return true;
   };
 
   const saveEdit = async (wordId: string) => {
@@ -107,7 +121,8 @@ export default function VocabularyTable({
       contextSentence: editContextSentence.trim() || null,
       contextSentenceTranslation: editContextTranslation.trim() || null,
     });
-    if (saved) setEditingId(null);
+    // Another one may have been opened in the meantime
+    if (saved) setEditingId((id) => (id === wordId ? null : id));
   };
 
   const updateStatus = (wordId: string, status: number) =>
@@ -117,7 +132,12 @@ export default function VocabularyTable({
     words.length > 0 && words.every((w) => selectedIds.has(w.id));
 
   return (
-    <div className="overflow-hidden rounded-[10px] border border-rule bg-paper-deep">
+    <div
+      aria-busy={busy}
+      className={`overflow-hidden rounded-[10px] border border-rule bg-paper-deep transition-opacity ${
+        busy ? "opacity-50 delay-200" : ""
+      }`}
+    >
       <div
         className={`mono grid ${GRID_COLS} max-lg:flex max-lg:flex-wrap items-center gap-3.5 border-b border-rule px-[18px] py-3 text-[10px] uppercase tracking-[0.12em] text-ink-faint`}
       >
@@ -198,9 +218,11 @@ export default function VocabularyTable({
                   <StatusBadge status={word.status} />
                 </span>
                 <select
-                  value={word.status}
+                  value={saving.get(word.id) ?? word.status}
+                  disabled={saving.has(word.id)}
+                  aria-busy={saving.has(word.id)}
                   onChange={(e) => updateStatus(word.id, Number(e.target.value))}
-                  className="mono rounded border border-rule bg-transparent px-1 py-[3px] pointer-coarse:min-h-9 text-[10px] text-ink-soft"
+                  className="mono rounded border border-rule bg-transparent px-1 py-[3px] pointer-coarse:min-h-9 text-[10px] text-ink-soft disabled:animate-pulse"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -245,9 +267,10 @@ export default function VocabularyTable({
                   <>
                     <button
                       onClick={() => saveEdit(word.id)}
+                      disabled={saving.has(word.id)}
                       className="btn btn-ghost px-2 py-1 text-[11px] text-accent"
                     >
-                      Save
+                      {saving.has(word.id) ? "Saving…" : "Save"}
                     </button>
                     <button
                       onClick={() => setEditingId(null)}

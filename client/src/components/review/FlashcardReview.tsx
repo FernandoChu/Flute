@@ -41,6 +41,8 @@ interface FlashcardReviewProps {
   item: ReviewItem;
   /** Show the answer right away, because it was already seen */
   startFlipped: boolean;
+  /** The rating that is being saved, or taken back */
+  saving: number | "undo" | null;
   onRate: (rating: number) => void;
   onUpdate: (edits: WordEdits) => Promise<void>;
 }
@@ -79,6 +81,7 @@ const RATINGS = [
 export default function FlashcardReview({
   item,
   startFlipped,
+  saving: savingRating,
   onRate,
   onUpdate,
 }: FlashcardReviewProps) {
@@ -433,11 +436,14 @@ export default function FlashcardReview({
             <button
               key={r.rating}
               onClick={() => onRate(r.rating)}
-              disabled={!flipped || editing}
-              className={`sans relative overflow-hidden rounded-lg border border-rule bg-paper-deep px-3.5 pb-3.5 pt-4 max-sm:px-2.5 text-left text-ink transition-all duration-[120ms] ${
-                flipped && !editing
-                  ? "cursor-pointer opacity-100"
-                  : "cursor-default opacity-40"
+              disabled={!flipped || editing || savingRating !== null}
+              aria-busy={savingRating === r.rating}
+              className={`sans relative overflow-hidden rounded-lg border bg-paper-deep px-3.5 pb-3.5 pt-4 max-sm:px-2.5 text-left text-ink transition-all duration-[120ms] ${
+                savingRating === r.rating
+                  ? "cursor-default border-ink"
+                  : flipped && !editing && savingRating === null
+                    ? "cursor-pointer border-rule opacity-100"
+                    : "cursor-default border-rule opacity-40"
               }`}
             >
               <div
@@ -451,8 +457,14 @@ export default function FlashcardReview({
                 <span className="kbd max-sm:hidden! pointer-coarse:hidden!">{r.key}</span>
               </div>
               <div className="mono mt-1.5 text-[11px] tracking-[0.06em] text-ink-faint">
-                <span className="max-sm:hidden">next · </span>
-                {preview ? preview[String(r.rating)] ?? "—" : "…"}
+                {savingRating === r.rating ? (
+                  "Saving…"
+                ) : (
+                  <>
+                    <span className="max-sm:hidden">next · </span>
+                    {preview ? preview[String(r.rating)] ?? "—" : "…"}
+                  </>
+                )}
               </div>
             </button>
           ))}

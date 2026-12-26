@@ -7,6 +7,7 @@ import {
 import { DUE_COUNT_KEY, useDueCount } from "../hooks/useDueCount";
 import { useReviewFilters } from "../hooks/useReviewFilters";
 import { apiFetch } from "../lib/api";
+import { whileBusy } from "../lib/busy";
 import { useIsOffline } from "../lib/offline/connection";
 import OfflineNotice from "../components/OfflineNotice";
 import { useToast } from "../components/Toast";
@@ -127,10 +128,11 @@ export default function VocabularyPage() {
     setSelectedIds(new Set());
   }, []);
 
-  const invalidate = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
+  /** Done once the table has the changes */
+  const invalidate = useCallback(async () => {
     queryClient.invalidateQueries({ queryKey: ["vocabulary-stats"] });
     queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
+    await queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
   }, [queryClient]);
 
   const handleToggleSelect = useCallback((id: string) => {
@@ -156,14 +158,17 @@ export default function VocabularyPage() {
     });
   }, [vocabData]);
 
+  const [changing, setChanging] = useState(false);
   const runBulkAction = async (path: string, options: RequestInit) => {
+    setChanging(true);
     try {
-      await apiFetch(path, options);
+      await whileBusy(apiFetch(path, options));
       setSelectedIds(new Set());
     } catch (err) {
       toast((err as Error).message, "error");
     }
-    invalidate();
+    await whileBusy(invalidate());
+    setChanging(false);
   };
 
   const handleBulkStatusChange = async (newStatus: number) => {
@@ -269,7 +274,7 @@ export default function VocabularyPage() {
         <button
           onClick={handleDeleteAll}
           // The count in the confirmation must belong to the chosen language
-          disabled={!stats || stats.total === 0 || isStaleStats}
+          disabled={!stats || stats.total === 0 || isStaleStats || changing}
           className="btn btn-danger sans"
         >
           Delete all{languageName && ` ${languageName}`}
@@ -355,6 +360,7 @@ export default function VocabularyPage() {
                 e.target.value = "";
               }}
               defaultValue=""
+              disabled={changing}
               className="sans"
               style={{
                 padding: "7px 10px",
@@ -377,6 +383,7 @@ export default function VocabularyPage() {
             </select>
             <button
               onClick={handleBulkDelete}
+              disabled={changing}
               className="btn btn-danger sans"
               style={{ fontSize: 12 }}
             >
@@ -411,6 +418,7 @@ export default function VocabularyPage() {
             onToggleSelect={handleToggleSelect}
             onToggleSelectAll={handleToggleSelectAll}
             onWordUpdated={invalidate}
+            busy={changing || isPlaceholderData}
           />
 
           <div

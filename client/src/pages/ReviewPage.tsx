@@ -142,12 +142,15 @@ export default function ReviewPage() {
 
   // Returns whether the rating was saved
   const isRatingRef = useRef(false);
+  /** What the server is saving */
+  const [saving, setSaving] = useState<number | "undo" | null>(null);
   const handleRate = useCallback(
     async (rating: number): Promise<boolean> => {
       // A second key press would rate this card twice and skip the next one
       if (!currentItem || isRatingRef.current) return false;
 
       isRatingRef.current = true;
+      setSaving(rating);
       try {
         await apiFetch(`/reviews/${currentItem.word.id}`, {
           method: "POST",
@@ -158,6 +161,7 @@ export default function ReviewPage() {
         return false;
       } finally {
         isRatingRef.current = false;
+        setSaving(null);
       }
 
       setRatings((prev) => [...prev, rating]);
@@ -181,6 +185,7 @@ export default function ReviewPage() {
     if (!last || isRatingRef.current) return;
 
     isRatingRef.current = true;
+    setSaving("undo");
     try {
       await apiFetch(`/reviews/${last.word.id}/undo`, { method: "POST" });
     } catch (err) {
@@ -188,6 +193,7 @@ export default function ReviewPage() {
       return;
     } finally {
       isRatingRef.current = false;
+      setSaving(null);
     }
     queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
     setRatings((prev) => prev.slice(0, -1));
@@ -551,11 +557,11 @@ export default function ReviewPage() {
           <button
             className="btn sans"
             onClick={handleUndo}
-            disabled={!canUndo}
+            disabled={!canUndo || saving !== null}
             title="Undo the last rating (Z)"
             style={{ color: "var(--ink-faint)", fontSize: 12 }}
           >
-            Undo
+            {saving === "undo" ? "Undoing…" : "Undo"}
           </button>
           <button
             className="btn sans"
@@ -573,11 +579,12 @@ export default function ReviewPage() {
         <FlashcardReview
           item={currentItem}
           startFlipped={currentIdx === undoneIdx}
+          saving={saving}
           onRate={handleRate}
           onUpdate={handleUpdate}
         />
       ) : (
-        <MultipleChoiceReview item={currentItem} onRate={handleRate} />
+        <MultipleChoiceReview item={currentItem} saving={saving !== null} onRate={handleRate} />
       )}
     </div>
   );

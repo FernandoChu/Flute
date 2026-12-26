@@ -254,6 +254,9 @@ export default function ExplanationsPanel({
               back={back}
             />
           ))}
+          {!loaded && !failed && threads.length === 0 && (
+            <p className="m-0 border-t border-rule pt-3 text-ink-faint">Loading explanations…</p>
+          )}
           {(failed || (loaded && threads.length === 0)) && (
             <p className="m-0 border-t border-rule pt-3 text-ink-faint">
               {!failed

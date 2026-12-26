@@ -287,6 +287,7 @@ function LessonSelector({
 function useGenerateTts(lessonId: string, onError: (err: unknown) => void) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { quiet: true },
     mutationFn: () =>
       apiFetch<{ data: { audioUrl: string } }>(`/tts/generate/${lessonId}`, {
         method: "POST",

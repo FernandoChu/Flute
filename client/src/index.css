@@ -430,6 +430,44 @@ select {
   }
 }
 
+/* While waiting for the server, once that takes longer than a moment */
+.busy-bar {
+  position: fixed;
+  z-index: 110;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--accent-wash);
+  animation: busyShow 0s 300ms both;
+}
+.busy-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--accent);
+  animation: busyMove 1.2s ease-in-out infinite;
+}
+@keyframes busyShow {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+@keyframes busyMove {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

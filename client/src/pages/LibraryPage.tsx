@@ -528,13 +528,17 @@ function CollectionDetail({
       ),
   });
 
+  /** Mutations are pending until the lists have the changes */
+  const showChanges = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] }),
+      queryClient.invalidateQueries({ queryKey: ["collections"] }),
+    ]);
+
   const deleteLesson = useMutation({
     mutationFn: (id: string) => apiFetch(`/lessons/${id}`, { method: "DELETE" }),
     onError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
+    onSuccess: showChanges,
   });
 
   const renameCollection = useMutation({
@@ -544,9 +548,7 @@ function CollectionDetail({
         body: JSON.stringify({ title }),
       }),
     onError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
+    onSuccess: showChanges,
   });
 
   const duplicateLesson = useMutation({
@@ -563,19 +565,14 @@ function CollectionDetail({
       });
     },
     onError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
-      queryClient.invalidateQueries({ queryKey: ["collections"] });
-    },
+    onSuccess: showChanges,
   });
 
   const uploadAudio = useMutation({
     mutationFn: (vars: { id: string; file: File }) =>
       apiUpload(`/lessons/${vars.id}/audio`, "audio", vars.file),
     onError,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lessons", collection.id] });
-    },
+    onSuccess: showChanges,
   });
 
   const handleAudioPicked = (e: React.ChangeEvent<HTMLInputElement>) => {

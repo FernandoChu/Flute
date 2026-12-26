@@ -37,7 +37,7 @@ export default function Recap({
   chatId: string;
   onSaveLesson: () => void;
 }) {
-  const { data: recap } = useQuery({
+  const { data: recap, isError } = useQuery({
     queryKey: ["chat-recap", chatId],
     queryFn: async () => (await apiFetch<{ data: ChatRecap }>(`/chats/${chatId}/recap`)).data,
     gcTime: 0,
@@ -47,7 +47,12 @@ export default function Recap({
   useEffect(() => {
     if (loaded) ref.current?.scrollIntoView();
   }, [loaded]);
-  if (!recap) return null;
+  if (!recap)
+    return isError ? null : (
+      <p className="mono m-0 text-center text-[10px] uppercase tracking-[0.14em] text-ink-faint">
+        Loading recap…
+      </p>
+    );
   const { saved, corrections, practised, messages } = recap;
   return (
     <section

@@ -1,6 +1,7 @@
 import { useState, useCallback, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../lib/api";
+import { whileBusy } from "../lib/busy";
 import { endSession } from "../lib/offline/changes";
 import {
   getLoggedInUser,
@@ -36,7 +37,7 @@ export function useAuth() {
    * be reached, because the session goes on then.
    */
   const logout = useCallback(async () => {
-    await endSession(() => apiFetch("/auth/logout", { method: "POST" }));
+    await whileBusy(endSession(() => apiFetch("/auth/logout", { method: "POST" })));
     queryClient.clear();
   }, [queryClient]);
 
