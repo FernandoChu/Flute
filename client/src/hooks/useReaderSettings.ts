@@ -4,7 +4,8 @@ export type Theme = "paper" | "sepia" | "dark";
 export type StatusViz = "underline" | "highlight" | "dot";
 export type BodyFont = "serif" | "sans" | "mono";
 export type ColWidth = "narrow" | "medium" | "wide";
-export type StatusBar = "show" | "hide";
+/** "hide" is only the one at the top */
+export type StatusBar = "show" | "hide" | "both";
 
 export interface ReaderSettings {
   fontSize: number;
@@ -16,7 +17,7 @@ export interface ReaderSettings {
   bodyFont: BodyFont;
   colWidth: ColWidth;
   paragraphsPerPage: number;
-  /** The bar of phones with the time and battery, while reading */
+  /** The bars of Android at the top and bottom, while reading */
   statusBar: StatusBar;
 }
 

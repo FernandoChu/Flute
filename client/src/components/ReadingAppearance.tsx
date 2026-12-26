@@ -33,7 +33,8 @@ const ALIGNMENTS: Options<ReaderSettings["textAlign"]> = [
 ];
 const STATUS_BAR: Options<ReaderSettings["statusBar"]> = [
   { value: "show", label: "Show" },
-  { value: "hide", label: "Hide" },
+  { value: "hide", label: "Hide top" },
+  { value: "both", label: "Hide both" },
 ];
 
 function Slider({
@@ -169,7 +170,7 @@ export default function ReadingAppearance({
           />
           {large && canHideStatusBar && (
             <Choice
-              label="Clock and battery while reading"
+              label="Android’s bars while reading"
               options={STATUS_BAR}
               value={settings.statusBar}
               onChange={(v) => update("statusBar", v)}

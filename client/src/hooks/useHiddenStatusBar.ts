@@ -1,22 +1,30 @@
 import { useEffect } from "react";
+import type { StatusBar } from "./useReaderSettings";
 
 /** iPhones can't do this */
 export const canHideStatusBar = document.fullscreenEnabled === true;
 
-/** Hides the bar with the time and battery of phones, while `hidden` */
-export function useHiddenStatusBar(hidden: boolean) {
+/** Another way of hiding the bars can only start once the last one has ended */
+let ended: Promise<unknown> = Promise.resolve();
+
+/**
+ * Hides the bar of phones and tablets with the time and battery, or that and the
+ * one at the bottom. Swiping from the edge shows them for a moment, on top of
+ * the page and see-through.
+ */
+export function useHiddenStatusBar(bars: StatusBar) {
   useEffect(() => {
-    if (!hidden || !canHideStatusBar) return;
+    if (bars === "show" || !canHideStatusBar) return;
     let done = false;
     const show = () => {
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement) ended = document.exitFullscreen().catch(() => {});
     };
-    const hide = () => {
-      if (document.fullscreenElement) return;
-      // "show" keeps the navigation bar at the bottom, and hides only the one at
-      // the top. Swiping down shows that for a moment.
+    const hide = async () => {
+      await ended;
+      if (done || document.fullscreenElement) return;
       document.documentElement
-        .requestFullscreen({ navigationUI: "show" })
+        // "show" keeps the navigation bar at the bottom
+        .requestFullscreen({ navigationUI: bars === "both" ? "hide" : "show" })
         // The same press may have left the reader
         .then(() => done && show())
         // Not allowed now. The next press tries again.
@@ -31,5 +39,5 @@ export function useHiddenStatusBar(hidden: boolean) {
       document.removeEventListener("click", hide, true);
       show();
     };
-  }, [hidden]);
+  }, [bars]);
 }
