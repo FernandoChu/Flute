@@ -17,7 +17,7 @@ export interface ReaderSettings {
   bodyFont: BodyFont;
   colWidth: ColWidth;
   paragraphsPerPage: number;
-  /** The bars of Android at the top and bottom, while reading */
+  /** The bars of Android at the top and bottom, on all pages */
   statusBar: StatusBar;
 }
 

@@ -168,16 +168,16 @@ export default function ReadingAppearance({
             onChange={(e) => update("paragraphsPerPage", Number(e.target.value))}
             large={large}
           />
-          {large && canHideStatusBar && (
-            <Choice
-              label="Android’s bars while reading"
-              options={STATUS_BAR}
-              value={settings.statusBar}
-              onChange={(v) => update("statusBar", v)}
-              large={large}
-            />
-          )}
         </>
+      )}
+      {large && canHideStatusBar && (
+        <Choice
+          label="Android’s bars"
+          options={STATUS_BAR}
+          value={settings.statusBar}
+          onChange={(v) => update("statusBar", v)}
+          large={large}
+        />
       )}
     </div>
   );

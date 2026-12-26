@@ -25,18 +25,25 @@ export function useHiddenStatusBar(bars: StatusBar) {
       document.documentElement
         // "show" keeps the navigation bar at the bottom
         .requestFullscreen({ navigationUI: bars === "both" ? "hide" : "show" })
-        // The same press may have left the reader
+        // The setting may have changed in the meantime
         .then(() => done && show())
         // Not allowed now. The next press tries again.
         .catch(() => {});
     };
-    // Browsers only allow it right after a press, such as the one that opened
-    // the lesson. If there was none, or the bar came back, the next one does it.
+    // Browsers only allow it right after a press, such as the one that chose
+    // this. If there was none, or the bars came back, the next one does it.
     if (navigator.userActivation?.isActive) hide();
-    document.addEventListener("click", hide, true);
+    const onClick = (e: MouseEvent) => {
+      // Not while the keyboard opens
+      if ((e.target as Element).closest("input, textarea, select")) return;
+      // After what the press is for: choosing a file also needs one, and only
+      // the first to ask gets it
+      setTimeout(hide);
+    };
+    document.addEventListener("click", onClick, true);
     return () => {
       done = true;
-      document.removeEventListener("click", hide, true);
+      document.removeEventListener("click", onClick, true);
       show();
     };
   }, [bars]);

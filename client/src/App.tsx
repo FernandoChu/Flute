@@ -56,7 +56,7 @@ export default function App() {
   const [readingTools, setReadingTools] = useState<HTMLElement | null>(null);
   const [isReading] = useRoute("/reader/:lessonId");
   const [isChatting] = useRoute("/chat/:chatId");
-  useHiddenStatusBar(isLoggedIn && isReading ? settings.statusBar : "show");
+  useHiddenStatusBar(settings.statusBar);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", settings.theme);
