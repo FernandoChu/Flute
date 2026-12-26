@@ -2,7 +2,8 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { apiFetch } from "../lib/api";
-import { DUE_COUNT_KEY } from "../hooks/useDueCount";
+import { DUE_COUNT_KEY, useDueCount } from "../hooks/useDueCount";
+import { setReviewFilters, useReviewFilters } from "../hooks/useReviewFilters";
 import { useIsOffline } from "../lib/offline/connection";
 import OfflineNotice from "../components/OfflineNotice";
 import { useToast } from "../components/Toast";
@@ -35,24 +36,6 @@ interface ReviewItem {
   };
 }
 
-const FILTERS_STORAGE_KEY = "reviewFilters";
-
-function loadFilters(): { languageId: string; wordStatus: string } {
-  try {
-    const v = localStorage.getItem(FILTERS_STORAGE_KEY);
-    if (!v) return { languageId: "", wordStatus: "" };
-    const parsed = JSON.parse(v);
-    return {
-      languageId:
-        typeof parsed.languageId === "string" ? parsed.languageId : "",
-      wordStatus:
-        typeof parsed.wordStatus === "string" ? parsed.wordStatus : "",
-    };
-  } catch {
-    return { languageId: "", wordStatus: "" };
-  }
-}
-
 const selectStyle: React.CSSProperties = {
   padding: "9px 12px",
   fontSize: 13,
@@ -67,16 +50,9 @@ const selectStyle: React.CSSProperties = {
 export default function ReviewPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [initialFilters] = useState(loadFilters);
-  const [languageId, setLanguageId] = useState(initialFilters.languageId);
-  const [wordStatus, setWordStatus] = useState(initialFilters.wordStatus);
-
-  useEffect(() => {
-    localStorage.setItem(
-      FILTERS_STORAGE_KEY,
-      JSON.stringify({ languageId, wordStatus }),
-    );
-  }, [languageId, wordStatus]);
+  const filters = useReviewFilters();
+  const { languageId, wordStatus } = filters;
+  const dueCount = useDueCount();
   const [mode, setMode] = useState<ReviewMode>("flashcard");
   const offline = useIsOffline();
   // Start time of the current session, or null on the setup screen
@@ -106,14 +82,6 @@ export default function ReviewPage() {
   const statusParam = wordStatus !== "" ? `&wordStatus=${wordStatus}` : "";
   const filterParams = `${langParam}${statusParam}`;
 
-  const { data: countData } = useQuery({
-    queryKey: ["review-count", languageId, wordStatus],
-    queryFn: () =>
-      apiFetch<{ data: { count: number } }>(
-        `/reviews/due/count?${filterParams}`,
-      ),
-  });
-
   // Each session keeps the list it started with. Refetching midway would drop
   // the rated cards and shift the position.
   const {
@@ -133,7 +101,6 @@ export default function ReviewPage() {
 
   const items = reviewData?.data ?? [];
   const currentItem = items[currentIdx] ?? null;
-  const dueCount = countData?.data.count ?? 0;
 
   const handleUpdate = useCallback(
     async (edits: {
@@ -200,7 +167,6 @@ export default function ReviewPage() {
         setCurrentIdx((i) => i + 1);
       } else {
         setFinished(true);
-        queryClient.invalidateQueries({ queryKey: ["review-count"] });
         queryClient.invalidateQueries({ queryKey: ["vocabulary-stats"] });
       }
       return true;
@@ -254,7 +220,7 @@ export default function ReviewPage() {
   const handleClose = () => {
     setSession(null);
     setFinished(false);
-    queryClient.invalidateQueries({ queryKey: ["review-count"] });
+    queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
   };
 
   if (!started && offline)
@@ -321,7 +287,7 @@ export default function ReviewPage() {
             </div>
             <select
               value={languageId}
-              onChange={(e) => setLanguageId(e.target.value)}
+              onChange={(e) => setReviewFilters({ ...filters, languageId: e.target.value })}
               style={selectStyle}
             >
               <option value="">All languages</option>
@@ -348,7 +314,7 @@ export default function ReviewPage() {
             </div>
             <select
               value={wordStatus}
-              onChange={(e) => setWordStatus(e.target.value)}
+              onChange={(e) => setReviewFilters({ ...filters, wordStatus: e.target.value })}
               style={selectStyle}
             >
               <option value="">All statuses</option>

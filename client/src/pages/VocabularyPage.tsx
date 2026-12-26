@@ -4,6 +4,8 @@ import {
   useQueryClient,
   keepPreviousData,
 } from "@tanstack/react-query";
+import { DUE_COUNT_KEY, useDueCount } from "../hooks/useDueCount";
+import { useReviewFilters } from "../hooks/useReviewFilters";
 import { apiFetch } from "../lib/api";
 import { useIsOffline } from "../lib/offline/connection";
 import OfflineNotice from "../components/OfflineNotice";
@@ -11,24 +13,6 @@ import { useToast } from "../components/Toast";
 import VocabularyFilters from "../components/vocabulary/VocabularyFilters";
 import VocabularyTable from "../components/vocabulary/VocabularyTable";
 import Pagination from "../components/common/Pagination";
-
-const REVIEW_FILTERS_STORAGE_KEY = "reviewFilters";
-
-function loadReviewFilters(): { languageId: string; wordStatus: string } {
-  try {
-    const v = localStorage.getItem(REVIEW_FILTERS_STORAGE_KEY);
-    if (!v) return { languageId: "", wordStatus: "" };
-    const parsed = JSON.parse(v);
-    return {
-      languageId:
-        typeof parsed.languageId === "string" ? parsed.languageId : "",
-      wordStatus:
-        typeof parsed.wordStatus === "string" ? parsed.wordStatus : "",
-    };
-  } catch {
-    return { languageId: "", wordStatus: "" };
-  }
-}
 
 interface VocabularyResponse {
   data: {
@@ -105,35 +89,12 @@ export default function VocabularyPage() {
 
   const stats = statsData?.data;
 
-  // Match the "Due reviews" card to whatever status filter is active on the
-  // Review page. React to cross-tab changes via the storage event.
-  const [reviewFilters, setReviewFilters] = useState(loadReviewFilters);
-  useEffect(() => {
-    const handler = (e: StorageEvent) => {
-      if (e.key === REVIEW_FILTERS_STORAGE_KEY) {
-        setReviewFilters(loadReviewFilters());
-      }
-    };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, []);
-
-  const dueCountParams = new URLSearchParams();
-  const dueLanguageId = languageId || reviewFilters.languageId;
-  if (dueLanguageId) dueCountParams.set("languageId", dueLanguageId);
-  if (reviewFilters.wordStatus !== "")
-    dueCountParams.set("wordStatus", reviewFilters.wordStatus);
-
-  const { data: dueCountData } = useQuery({
-    queryKey: ["review-due-count", dueCountParams.toString()],
-    queryFn: () =>
-      apiFetch<{ data: { count: number } }>(
-        `/reviews/due/count?${dueCountParams.toString()}`,
-      ),
-    placeholderData: keepPreviousData,
+  // As on the review page, but for the language that is chosen here
+  const reviewFilters = useReviewFilters();
+  const dueReviews = useDueCount({
+    ...reviewFilters,
+    languageId: languageId || reviewFilters.languageId,
   });
-
-  const dueReviews = dueCountData?.data.count ?? stats?.dueReviews ?? 0;
 
   const handleSort = useCallback(
     (field: string) => {
@@ -169,7 +130,7 @@ export default function VocabularyPage() {
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["vocabulary"] });
     queryClient.invalidateQueries({ queryKey: ["vocabulary-stats"] });
-    queryClient.invalidateQueries({ queryKey: ["review-due-count"] });
+    queryClient.invalidateQueries({ queryKey: DUE_COUNT_KEY });
   }, [queryClient]);
 
   const handleToggleSelect = useCallback((id: string) => {

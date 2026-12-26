@@ -13,6 +13,7 @@ import SidePanel from "../components/SidePanel";
 import { useToast } from "../components/Toast";
 import { useChatStatus } from "../hooks/useChatStatus";
 import { useDueCount } from "../hooks/useDueCount";
+import { NO_FILTERS } from "../hooks/useReviewFilters";
 import { apiFetch, isOfflineError } from "../lib/api";
 import { setFirstMessage, useDraft, type Message } from "../lib/chat-draft";
 import { copiedRecent, fetchOrCopy } from "../lib/offline/copy";
@@ -70,7 +71,7 @@ export default function ChatPage() {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const dueCount = useDueCount();
+  const dueCount = useDueCount(NO_FILTERS);
   const [text, setText] = useDraft("new");
   const [picture, setPicture] = useState<string>();
   const [showRolePlay, setShowRolePlay] = useState(false);
